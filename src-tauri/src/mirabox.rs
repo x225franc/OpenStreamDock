@@ -81,15 +81,24 @@ pub async fn update_image(context: &crate::shared::Context, image: Option<&str>)
 	if context.controller != "Keypad" || context.position >= LCD_KEYS {
 		return Ok(());
 	}
-	if let Some(image) = image {
-		let data = image.split_once(',').unwrap().1;
-		let bytes = base64::engine::general_purpose::STANDARD.decode(data)?;
-		device.set_button_image(context.position, IMAGE_FORMAT, image::load_from_memory(&bytes)?).await?;
-	} else {
-		device.clear_button_image(context.position).await?;
+	let result: Result<(), anyhow::Error> = async {
+		if let Some(image) = image {
+			let data = image.split_once(',').ok_or_else(|| anyhow::anyhow!("image is not a data URL"))?.1;
+			let bytes = base64::engine::general_purpose::STANDARD.decode(data)?;
+			let decoded = image::load_from_memory(&bytes)?;
+			log::debug!("Mirabox: sending a {}x{} image to key {}", decoded.width(), decoded.height(), context.position);
+			device.set_button_image(context.position, IMAGE_FORMAT, decoded).await?;
+		} else {
+			device.clear_button_image(context.position).await?;
+		}
+		device.flush().await?;
+		Ok(())
 	}
-	device.flush().await?;
-	Ok(())
+	.await;
+	if let Err(error) = &result {
+		log::warn!("Mirabox: failed to update key {}: {error}", context.position);
+	}
+	result
 }
 
 pub async fn clear_screen(id: &str) -> Result<(), anyhow::Error> {
@@ -102,7 +111,10 @@ pub async fn clear_screen(id: &str) -> Result<(), anyhow::Error> {
 
 pub async fn set_brightness(id: &str, brightness: u8) {
 	if let Some(device) = DEVICES.read().await.get(id).cloned() {
-		let _ = device.set_brightness(brightness.clamp(0, 100)).await;
+		log::debug!("Mirabox: brightness {brightness}%");
+		if let Err(error) = device.set_brightness(brightness.clamp(0, 100)).await {
+			log::warn!("Mirabox: failed to set the brightness: {error}");
+		}
 		let _ = device.flush().await;
 	}
 }
@@ -120,6 +132,9 @@ async fn run(device: std::sync::Arc<Device>, device_id: String) {
 	let serial_suffix = serial[serial.len().saturating_sub(4)..].to_owned();
 	DEVICES.write().await.insert(device_id.clone(), device.clone());
 	let _ = clear_screen(&device_id).await;
+	// A freshly connected panel can stay dark (Stream Dock leaves it asleep or at 0%): apply the saved brightness explicitly.
+	let saved = crate::store::get_settings().value.brightness;
+	set_brightness(&device_id, if saved == 0 { 100 } else { saved }).await;
 
 	let registered = inbound::devices::register_device(
 		"",
@@ -138,6 +153,7 @@ async fn run(device: std::sync::Arc<Device>, device_id: String) {
 		},
 	)
 	.await;
+	log::info!("Mirabox {device_id}: registered = {:?}", registered.as_ref().map(|_| ()).map_err(|e| e.to_string()));
 	if let Err(error) = registered {
 		log::warn!("Failed to register Mirabox device: {error}");
 		DEVICES.write().await.remove(&device_id);
@@ -200,6 +216,7 @@ pub async fn initialise_devices() {
 			return;
 		}
 	};
+	log::info!("Mirabox: {} device(s) found", found.len());
 	for info in found {
 		let Some(serial) = info.serial_number.clone() else { continue };
 		let device_id = format!("mb-{serial}");

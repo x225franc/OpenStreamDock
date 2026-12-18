@@ -103,7 +103,9 @@
 			{i + 1}
 		</button>
 	{/each}
-	<button class="flex items-center justify-center w-8 h-8 p-0 rounded-md text-xl leading-none border border-neutral-400 text-neutral-300 hover:bg-neutral-700 transition-colors" on:click={addPage} aria-label="Add page">+</button>
+	<button class="flex items-center justify-center w-8 h-8 p-0 rounded-md border border-neutral-400 text-neutral-300 hover:bg-neutral-700 transition-colors" on:click={addPage} aria-label="Add page">
+		<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M7 1.5v11M1.5 7h11" /></svg>
+	</button>
 </div>
 
 <svelte:window on:click={() => (menu = null)} on:keydown={(e) => e.key == "Escape" && (menu = null)} />

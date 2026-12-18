@@ -66,7 +66,7 @@ pub async fn update_image(context: crate::shared::Context, image: Option<String>
 			},
 		)
 		.await?;
-	} else if context.device.starts_with("sd-") {
+	} else if context.device.starts_with("sd-") || crate::mirabox::owns(&context.device) {
 		crate::elgato::update_image(&context, image.as_deref()).await?;
 	}
 
@@ -99,7 +99,7 @@ pub async fn clear_screen(device: String) -> Result<(), anyhow::Error> {
 			},
 		)
 		.await?;
-	} else if device.starts_with("sd-") {
+	} else if device.starts_with("sd-") || crate::mirabox::owns(&device) {
 		crate::elgato::clear_screen(&device).await?;
 	}
 
@@ -138,7 +138,7 @@ pub async fn set_device_brightness(device: &str, brightness: u8) -> Result<(), a
 			},
 		)
 		.await?;
-	} else if device.starts_with("sd-") {
+	} else if device.starts_with("sd-") || crate::mirabox::owns(&device) {
 		crate::elgato::set_brightness(device, brightness).await;
 	}
 
