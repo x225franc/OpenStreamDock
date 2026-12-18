@@ -465,8 +465,9 @@ pub struct Profile {
 /// A map of category names to a list of actions in that category.
 pub static CATEGORIES: LazyLock<RwLock<HashMap<String, Category>>> = LazyLock::new(|| {
 	let mut hashmap = HashMap::new();
+	// Same group names as Stream Dock: Multi Action and Toggle Action sit under "Operation Flow", pages and scenes under "Stream Dock".
 	hashmap.insert(
-		PRODUCT_NAME.to_owned(),
+		"Operation Flow".to_owned(),
 		Category {
 			icon: None,
 			actions: vec![
@@ -535,11 +536,5 @@ pub static CATEGORIES: LazyLock<RwLock<HashMap<String, Category>>> = LazyLock::n
 			],
 		},
 	);
-	// One single group: Stream Dock's own actions live next to the built-in ones.
-	if let Some(extra) = hashmap.remove("Stream Dock") {
-		if let Some(main) = hashmap.get_mut(PRODUCT_NAME) {
-			main.actions.extend(extra.actions);
-		}
-	}
 	RwLock::new(hashmap)
 });

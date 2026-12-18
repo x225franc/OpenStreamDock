@@ -4,6 +4,7 @@ mod open_url;
 mod run_command;
 mod switch_profile;
 mod system_media;
+mod toolbox;
 
 use std::sync::{OnceLock, RwLock};
 
@@ -75,6 +76,11 @@ async fn main() -> OpenActionResult<()> {
 	register_action(switch_profile::SwitchProfileAction).await;
 	register_action(system_media::SystemVolumeAction).await;
 	register_action(system_media::MultimediaAction).await;
+	register_action(toolbox::HotkeyAction).await;
+	register_action(toolbox::HotkeySwitchAction).await;
+	register_action(toolbox::TextAction).await;
+	register_action(toolbox::WebsiteAction).await;
+	register_action(toolbox::OpenAction).await;
 
 	run(std::env::args().collect()).await
 }

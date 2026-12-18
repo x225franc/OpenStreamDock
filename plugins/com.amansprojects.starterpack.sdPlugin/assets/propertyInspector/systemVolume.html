@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<link rel="stylesheet" href="sdpi.css" />
+		<script>
+			let settings = {};
+			let controller = "Keypad";
+			let socket, context;
+			function save() {
+				socket.send(JSON.stringify({ event: "setSettings", context, payload: settings }));
+			}
+			function connectElgatoStreamDeckSocket(port, uuid, registerEvent, info, actionInfo) {
+				socket = new WebSocket("ws://127.0.0.1:" + port);
+				actionInfo = JSON.parse(actionInfo);
+				context = actionInfo.context;
+				controller = actionInfo.payload.controller;
+				settings = actionInfo.payload.settings || {};
+				socket.onopen = () => socket.send(JSON.stringify({ event: registerEvent, uuid }));
+				init();
+			}
+		</script>
+		<script>
+			function init() {
+				document.getElementById("op").value = String(settings.actionIdx ?? 0);
+			}
+		</script>
+	</head>
+	<body>
+		<div class="sdpi-item"><div class="sdpi-item-label">Operation</div><select id="op" class="sdpi-item-value" onchange="settings.actionIdx = Number(this.value); save()"><option value="0">Volume</option></select></div>
+	</body>
+</html>

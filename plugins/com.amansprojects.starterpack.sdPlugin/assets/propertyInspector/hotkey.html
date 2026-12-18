@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<link rel="stylesheet" href="sdpi.css" />
+		<script>
+			let settings = {};
+			let controller = "Keypad";
+			let socket, context;
+			function save() {
+				socket.send(JSON.stringify({ event: "setSettings", context, payload: settings }));
+			}
+			function connectElgatoStreamDeckSocket(port, uuid, registerEvent, info, actionInfo) {
+				socket = new WebSocket("ws://127.0.0.1:" + port);
+				actionInfo = JSON.parse(actionInfo);
+				context = actionInfo.context;
+				controller = actionInfo.payload.controller;
+				settings = actionInfo.payload.settings || {};
+				socket.onopen = () => socket.send(JSON.stringify({ event: registerEvent, uuid }));
+				init();
+			}
+		</script>
+		<script>
+
+			const NAMES = { 8: "Backspace", 9: "Tab", 13: "Enter", 19: "Pause", 20: "CapsLock", 27: "Esc", 32: "Space", 33: "PageUp", 34: "PageDown", 35: "End", 36: "Home", 37: "Left", 38: "Up", 39: "Right", 40: "Down", 44: "PrintScreen", 45: "Insert", 46: "Delete", 91: "Win", 93: "Menu", 186: ";", 187: "=", 188: ",", 189: "-", 190: ".", 191: "/", 192: "`", 219: "[", 220: "\\", 221: "]", 222: "'" };
+			function keyName(vk) {
+				if (vk >= 48 && vk <= 57) return String.fromCharCode(vk);
+				if (vk >= 65 && vk <= 90) return String.fromCharCode(vk);
+				if (vk >= 112 && vk <= 135) return "F" + (vk - 111);
+				if (vk >= 96 && vk <= 105) return "Num" + (vk - 96);
+				return NAMES[vk] ?? "Key " + vk;
+			}
+			function label(h) {
+				if (!h || (h.VKeyCode < 0 && !h.KeyCtrl && !h.KeyShift && !h.KeyOption && !h.KeyCmd)) return "";
+				const parts = [];
+				if (h.KeyCtrl) parts.push("Ctrl");
+				if (h.KeyShift) parts.push("Shift");
+				if (h.KeyOption) parts.push("Alt");
+				if (h.KeyCmd) parts.push("Win");
+				if (h.VKeyCode >= 0) parts.push(keyName(h.VKeyCode));
+				return parts.join("+");
+			}
+			const empty = () => ({ KeyCmd: false, RKeyCmd: false, KeyCtrl: false, RKeyCtrl: false, KeyOption: false, RKeyOption: false, KeyShift: false, RKeyShift: false, VKeyCode: -1, NativeCode: -1, QTKeyCode: -1, KeyModifiers: 65536 });
+			const MODIFIER_CODES = [16, 17, 18, 91, 92];
+			function init() {
+				const titles = controller == "Encoder" ? ["Turn left", "Turn right", "Press"] : ["Hotkey"];
+				if (!Array.isArray(settings.Hotkeys)) settings.Hotkeys = [];
+				while (settings.Hotkeys.length < 3) settings.Hotkeys.push(empty());
+				settings.Coalesce = true;
+				const rows = document.getElementById("rows");
+				titles.forEach((title, i) => {
+					const row = document.createElement("div");
+					row.className = "sdpi-item";
+					row.innerHTML = `<div class="sdpi-item-label">${title}</div><input class="sdpi-item-value" readonly placeholder="Click here, then press the shortcut" />`;
+					const input = row.querySelector("input");
+					input.value = label(settings.Hotkeys[i]);
+					input.addEventListener("keydown", (e) => {
+						e.preventDefault();
+						if (e.key == "Backspace" || e.key == "Delete") settings.Hotkeys[i] = empty();
+						else {
+							const h = empty();
+							h.KeyCtrl = e.ctrlKey; h.KeyShift = e.shiftKey; h.KeyOption = e.altKey; h.KeyCmd = e.metaKey;
+							h.VKeyCode = MODIFIER_CODES.includes(e.keyCode) ? -1 : e.keyCode;
+							settings.Hotkeys[i] = h;
+						}
+						input.value = label(settings.Hotkeys[i]);
+						save();
+					});
+					rows.appendChild(row);
+				});
+			}
+		</script>
+	</head>
+	<body>
+		<div id="rows"></div>
+		<div class="sdpi-item"><div class="sdpi-item-label"></div><div class="sdpi-item-value" style="color:#888;font-size:12px">Click a field and press the shortcut. Backspace or Delete clears it.</div></div>
+	</body>
+</html>

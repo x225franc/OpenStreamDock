@@ -14,7 +14,7 @@
 	"CodePathMac": "x86_64-apple-darwin/bin/opendeck-starterpack",
 	"CodePathLin": "x86_64-unknown-linux-gnu/bin/opendeck-starterpack",
 	"Icon": "icons/plugin",
-	"Category": "OpenStreamDock",
+	"Category": "Toolbox",
 	"OS": [
 		{
 			"Platform": "mac",
@@ -29,6 +29,92 @@
 		}
 	],
 	"Actions": [
+		{
+			"Name": "Hotkey",
+			"Icon": "icons/sd_hotkey.png",
+			"Tooltip": "Send a keyboard shortcut",
+			"UUID": "com.hotspot.streamdock.system.hotkey",
+			"Controllers": [
+				"Keypad",
+				"Encoder"
+			],
+			"PropertyInspectorPath": "propertyInspector/hotkey.html",
+			"States": [
+				{
+					"Image": "icons/btn_sd_hotkey.png",
+					"TitleAlignment": "bottom"
+				}
+			],
+			"SupportedInMultiActions": true
+		},
+		{
+			"Name": "Hotkey Switch",
+			"Icon": "icons/sd_hotkeyswitch.png",
+			"Tooltip": "Alternate between two keyboard shortcuts",
+			"UUID": "com.hotspot.streamdock.system.hotkeySwitch",
+			"Controllers": [
+				"Keypad"
+			],
+			"PropertyInspectorPath": "propertyInspector/hotkey.html",
+			"States": [
+				{
+					"Image": "icons/btn_sd_hotkeyswitch.png",
+					"TitleAlignment": "bottom"
+				}
+			],
+			"SupportedInMultiActions": true
+		},
+		{
+			"Name": "Text",
+			"Icon": "icons/sd_text.png",
+			"Tooltip": "Type a text, with Enter if you wish",
+			"UUID": "com.hotspot.streamdock.system.text",
+			"Controllers": [
+				"Keypad"
+			],
+			"PropertyInspectorPath": "propertyInspector/text.html",
+			"States": [
+				{
+					"Image": "icons/btn_sd_text.png",
+					"TitleAlignment": "bottom"
+				}
+			],
+			"SupportedInMultiActions": true
+		},
+		{
+			"Name": "Website",
+			"Icon": "icons/sd_website.png",
+			"Tooltip": "Open a website",
+			"UUID": "com.hotspot.streamdock.system.website",
+			"Controllers": [
+				"Keypad"
+			],
+			"PropertyInspectorPath": "propertyInspector/website.html",
+			"States": [
+				{
+					"Image": "icons/btn_sd_website.png",
+					"TitleAlignment": "bottom"
+				}
+			],
+			"SupportedInMultiActions": true
+		},
+		{
+			"Name": "Open",
+			"Icon": "icons/sd_open.png",
+			"Tooltip": "Open a file, folder or application",
+			"UUID": "com.hotspot.streamdock.system.open",
+			"Controllers": [
+				"Keypad"
+			],
+			"PropertyInspectorPath": "propertyInspector/open.html",
+			"States": [
+				{
+					"Image": "icons/btn_sd_open.png",
+					"TitleAlignment": "bottom"
+				}
+			],
+			"SupportedInMultiActions": true
+		},
 		{
 			"Icon": "icons/runCommand",
 			"Name": "Run Command",
@@ -128,7 +214,8 @@
 			],
 			"SupportedInMultiActions": true,
 			"Tooltip": "Rotate to change the volume, press to mute",
-			"UUID": "com.amansprojects.starterpack.systemvolume"
+			"UUID": "com.amansprojects.starterpack.systemvolume",
+			"PropertyInspectorPath": "propertyInspector/systemVolume.html"
 		},
 		{
 			"Icon": "icons/multimedia",
@@ -144,7 +231,8 @@
 			],
 			"SupportedInMultiActions": true,
 			"Tooltip": "Press for play/pause, rotate for previous/next track",
-			"UUID": "com.amansprojects.starterpack.multimedia"
+			"UUID": "com.amansprojects.starterpack.multimedia",
+			"PropertyInspectorPath": "propertyInspector/multimedia.html"
 		}
 	]
 }

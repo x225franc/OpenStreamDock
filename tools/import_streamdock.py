@@ -132,15 +132,13 @@ BUILTIN = {
 def convert_action(a, controller, pm_actions):
     """Return (starterpack action name, settings) or None when there is no equivalent yet."""
     u, s = a.get("UUID", ""), a.get("Settings", {}) or {}
-    if u in ("com.hotspot.streamdock.system.hotkey", "com.hotspot.streamdock.system.super.hotkey"):
+    # Hotkey, Hotkey Switch, Text, Website and Open exist natively (same ids and settings as Stream Dock): they fall through to
+    # the "installed plugin action" case below. Only the Super Hotkey still goes through Simulate Input.
+    if u == "com.hotspot.streamdock.system.super.hotkey":
         ron = hotkey_to_ron(s.get("Hotkeys"))
         return ("com.amansprojects.starterpack.inputsimulation", {"down": ron}) if ron else None
-    if u == "com.hotspot.streamdock.system.website" and s.get("path"):
-        return ("com.amansprojects.starterpack.openurl", {"down": s["path"]})
-    if u == "com.hotspot.streamdock.system.open" and s.get("path"):
-        return ("com.amansprojects.starterpack.runcommand", {"down": f'start "" "{s["path"]}"'})
-    if u == "com.hotspot.streamdock.system.volume": return ("com.amansprojects.starterpack.systemvolume", {})
-    if u == "com.hotspot.streamdock.system.multimedia": return ("com.amansprojects.starterpack.multimedia", {})
+    if u == "com.hotspot.streamdock.system.volume": return ("com.amansprojects.starterpack.systemvolume", {"actionIdx": int(s.get("actionIdx", 0) or 0)})
+    if u == "com.hotspot.streamdock.system.multimedia": return ("com.amansprojects.starterpack.multimedia", {"actionIdx": int(s.get("actionIdx", 0) or 0)})
     if u == "com.hotspot.streamdock.device.brightness": return ("com.amansprojects.starterpack.devicebrightness", {})
     if u in BUILTIN: return (u, {})
     if u in pm_actions: return (u, s)  # action of another installed plugin (e.g. Krabs clock, CPU/GPU temperature)

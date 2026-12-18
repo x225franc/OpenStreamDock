@@ -34,19 +34,30 @@ impl Action for SystemVolumeAction {
 	}
 }
 
-/// Rotate: previous / next track. Press: play / pause.
+/// Stream Dock's media operations, in the order of its `actionIdx` setting (read from `SDActionCanvasLabel::performAction`:
+/// 0 previous, 1 play/pause, 2 next, 3 stop, 4 mute, 5 volume up, 6 volume down).
+const OPERATIONS: [&str; 7] = ["MediaPrevTrack", "MediaPlayPause", "MediaNextTrack", "MediaStop", "VolumeMute", "VolumeUp", "VolumeDown"];
+
+#[derive(serde::Serialize, serde::Deserialize, Default, Clone)]
+#[serde(default)]
+pub struct MultimediaSettings {
+	#[serde(rename = "actionIdx")]
+	operation: usize,
+}
+
+/// Press: the chosen operation. Knob: turning sends previous / next track.
 pub struct MultimediaAction;
 #[async_trait]
 impl Action for MultimediaAction {
 	const UUID: &'static str = "com.amansprojects.starterpack.multimedia";
-	type Settings = serde_json::Value;
+	type Settings = MultimediaSettings;
 
-	async fn key_up(&self, _instance: &Instance, _settings: &Self::Settings) -> OpenActionResult<()> {
-		press("MediaPlayPause").await
+	async fn key_up(&self, _instance: &Instance, settings: &Self::Settings) -> OpenActionResult<()> {
+		press(OPERATIONS.get(settings.operation).copied().unwrap_or("MediaPlayPause")).await
 	}
 
-	async fn dial_up(&self, _instance: &Instance, _settings: &Self::Settings) -> OpenActionResult<()> {
-		press("MediaPlayPause").await
+	async fn dial_up(&self, instance: &Instance, settings: &Self::Settings) -> OpenActionResult<()> {
+		self.key_up(instance, settings).await
 	}
 
 	async fn dial_rotate(&self, _instance: &Instance, _settings: &Self::Settings, ticks: i16, _pressed: bool) -> OpenActionResult<()> {
