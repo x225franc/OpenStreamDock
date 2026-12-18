@@ -99,7 +99,8 @@ fn group_of(uuid: &str) -> Option<&'static str> {
 		| "com.hotspot.streamdock.system.close"
 		| "com.amansprojects.starterpack.multimedia"
 		| "com.amansprojects.starterpack.systemvolume" => "Toolbox",
-		"opendeck.multiaction" | "opendeck.toggleaction" => "Operation Flow",
+		"opendeck.multiaction" | "opendeck.toggleaction" | "com.hotspot.streamdock.multiactions.delay" => "Operation Flow",
+		"com.hotspot.streamdock.soundboard.playaudio" | "com.hotspot.streamdock.soundboard.stopaudioplay" => "Audio Player",
 		_ => return None,
 	})
 }
@@ -113,7 +114,7 @@ fn regroup(categories: HashMap<String, Category>) -> HashMap<String, Category> {
 		}
 	}
 	// Each of the application's own groups has its own icon, so that they cannot be mistaken for one another.
-	for (name, icon) in [("Toolbox", "opendeck/groups/toolbox.png"), ("Operation Flow", "opendeck/groups/operationflow.png"), (crate::shared::PRODUCT_NAME, "opendeck/groups/openstreamdock.png")] {
+	for (name, icon) in [("Toolbox", "opendeck/groups/toolbox.png"), ("Operation Flow", "opendeck/groups/operationflow.png"), ("Audio Player", "opendeck/groups/audioplayer.png"), (crate::shared::PRODUCT_NAME, "opendeck/groups/openstreamdock.png")] {
 		if let Some(category) = result.get_mut(name) {
 			category.icon = Some(icon.to_owned());
 		}

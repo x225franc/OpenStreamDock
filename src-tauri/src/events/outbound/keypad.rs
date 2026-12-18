@@ -47,6 +47,12 @@ pub async fn key_down(device: &str, key: u8) -> Result<(), anyhow::Error> {
 		drop(locks);
 
 		for (i, child) in children.iter().enumerate() {
+			// Stream Dock's Delay step only waits; it has nothing to send.
+			if child.action.uuid == "com.hotspot.streamdock.multiactions.delay" {
+				let wait = child.settings.get("delay").and_then(|v| v.as_u64()).unwrap_or(500);
+				tokio::time::sleep(Duration::from_millis(wait)).await;
+				continue;
+			}
 			send_to_plugin(
 				&child.action.plugin,
 				&KeyEvent {

@@ -1,3 +1,4 @@
+mod audio;
 mod device_brightness;
 mod input_simulation;
 mod open_url;
@@ -76,6 +77,8 @@ async fn main() -> OpenActionResult<()> {
 	register_action(switch_profile::SwitchProfileAction).await;
 	register_action(system_media::SystemVolumeAction).await;
 	register_action(system_media::MultimediaAction).await;
+	register_action(audio::PlayAudioAction).await;
+	register_action(audio::StopAudioAction).await;
 	register_action(toolbox::HotkeyAction).await;
 	register_action(toolbox::HotkeySwitchAction).await;
 	register_action(toolbox::TextAction).await;

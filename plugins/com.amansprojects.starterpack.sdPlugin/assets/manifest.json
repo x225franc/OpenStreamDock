@@ -30,6 +30,60 @@
 	],
 	"Actions": [
 		{
+			"Name": "Play Audio",
+			"Icon": "icons/sd_playaudio.png",
+			"Tooltip": "Play a sound bite, audio effect or music clip",
+			"UUID": "com.hotspot.streamdock.soundboard.playaudio",
+			"Controllers": [
+				"Keypad"
+			],
+			"States": [
+				{
+					"Image": "icons/btn_sd_playaudio.png",
+					"TitleAlignment": "bottom"
+				},
+				{
+					"Image": "icons/btn_sd_playing.png",
+					"TitleAlignment": "bottom"
+				}
+			],
+			"SupportedInMultiActions": true,
+			"PropertyInspectorPath": "propertyInspector/playAudio.html"
+		},
+		{
+			"Name": "Stop Audio",
+			"Icon": "icons/sd_stopaudio.png",
+			"Tooltip": "Stop all Soundboard playback",
+			"UUID": "com.hotspot.streamdock.soundboard.stopaudioplay",
+			"Controllers": [
+				"Keypad"
+			],
+			"States": [
+				{
+					"Image": "icons/btn_sd_stopaudio.png",
+					"TitleAlignment": "bottom"
+				}
+			],
+			"SupportedInMultiActions": true
+		},
+		{
+			"Name": "Delay",
+			"Icon": "icons/sd_delay.png",
+			"Tooltip": "Wait before the next action of a Multi Action",
+			"UUID": "com.hotspot.streamdock.multiactions.delay",
+			"Controllers": [
+				"Keypad"
+			],
+			"States": [
+				{
+					"Image": "icons/btn_sd_delay.png",
+					"TitleAlignment": "bottom"
+				}
+			],
+			"SupportedInMultiActions": true,
+			"PropertyInspectorPath": "propertyInspector/delay.html"
+		},
+		{
 			"Name": "Super Hotkeys",
 			"Icon": "icons/sd_super.png",
 			"Tooltip": "Send a keyboard shortcut",

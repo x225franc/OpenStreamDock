@@ -163,21 +163,64 @@
 			<button class="w-full px-3 py-1.5 text-sm text-neutral-200 bg-neutral-700 hover:bg-neutral-600 border border-neutral-600 rounded-lg transition-colors" on:click={() => resetDevice(true)}>Reset all devices</button>
 			<label class="flex items-center space-x-2 self-start"><input type="checkbox" bind:checked={$settings.updatecheck} /><span>Automatically detect and prompt (updates)</span></label>
 		{:else if tab == "device"}
-			{#if Object.keys(devices).length > 1}
-				<div class="select-wrapper w-full"><select bind:value={deviceId} on:change={loadScenes}>{#each Object.values(devices) as d}<option value={d.id}>{d.name}</option>{/each}</select></div>
-			{/if}
-			<div class="flex w-full"><span class="w-40 text-neutral-400">Serial Number:</span><span>{serial || "—"}</span></div>
-			<div class="flex w-full items-center"><span class="w-40 text-neutral-400">Automatic screen off:</span>
-				<div class="select-wrapper"><select class="w-auto pr-8!" bind:value={$settings.sleep_timeout_minutes}>
-					<option value={0}>Never</option><option value={1}>1 min</option><option value={5}>5 min</option><option value={10}>10 min</option><option value={30}>30 min</option><option value={60}>60 min</option>
-				</select></div></div>
-			<label class="flex items-center space-x-2 self-start"><input type="checkbox" bind:checked={$settings.sleep_when_computer_locked} /><span>Screen off when the computer is locked</span></label>
-			<div class="flex w-full items-center"><span class="w-40 text-neutral-400">Rotate:</span>
-				<div class="select-wrapper"><select class="w-auto pr-8!" bind:value={$settings.rotation}>
-					<option value={0}>Default</option><option value={90}>90°</option><option value={180}>180°</option><option value={270}>270°</option>
-				</select></div></div>
-			<div class="flex w-full items-center"><span class="w-40 text-neutral-400">Brightness:</span><input type="range" min="0" max="100" bind:value={$settings.brightness} class="grow" /></div>
-			<button class="w-full opacity-50 cursor-not-allowed px-3 py-1.5 text-sm text-neutral-200 bg-neutral-700 hover:bg-neutral-600 border border-neutral-600 rounded-lg transition-colors" disabled title="Not implemented yet">Replace the boot logo (Resolution 320*240)</button>
+			<div class="flex flex-col w-full max-w-[560px] mx-auto space-y-4">
+				<div class="flex items-center justify-between px-4 py-3 bg-neutral-900 border border-neutral-700 rounded-xl">
+					<div class="flex flex-col">
+						{#if Object.keys(devices).length > 1}
+							<div class="select-wrapper"><select class="font-semibold" bind:value={deviceId} on:change={loadScenes}>{#each Object.values(devices) as d}<option value={d.id}>{d.name}</option>{/each}</select></div>
+						{:else}
+							<span class="font-semibold text-neutral-100">{devices[deviceId]?.name ?? "No device connected"}</span>
+						{/if}
+						<span class="text-xs text-neutral-400">Serial number {serial || "—"}</span>
+					</div>
+					<span class="flex items-center space-x-2 text-xs {deviceId ? "text-green-400" : "text-neutral-500"}"><span class="w-2 h-2 rounded-full {deviceId ? "bg-green-400" : "bg-neutral-500"}"></span><span>{deviceId ? "Connected" : "Not connected"}</span></span>
+				</div>
+
+				<div class="flex flex-col bg-neutral-900 border border-neutral-700 rounded-xl divide-y divide-neutral-800">
+					<div class="px-4 py-2 text-xs font-semibold tracking-wide uppercase text-neutral-500">Display</div>
+					<div class="flex items-center justify-between px-4 py-3">
+						<span>Brightness</span>
+						<div class="flex items-center space-x-3 w-64"><input type="range" min="0" max="100" bind:value={$settings.brightness} class="grow" /><span class="w-10 text-right tabular-nums text-neutral-300">{$settings.brightness}%</span></div>
+					</div>
+					<div class="flex items-center justify-between px-4 py-3">
+						<span>Rotation</span>
+						<div class="select-wrapper"><select class="w-auto pr-8!" bind:value={$settings.rotation}>
+							<option value={0}>Default</option><option value={90}>90°</option><option value={180}>180°</option><option value={270}>270°</option>
+						</select></div>
+					</div>
+				</div>
+
+				<div class="flex flex-col bg-neutral-900 border border-neutral-700 rounded-xl divide-y divide-neutral-800">
+					<div class="px-4 py-2 text-xs font-semibold tracking-wide uppercase text-neutral-500">Power</div>
+					<div class="flex items-center justify-between px-4 py-3">
+						<span>Turn the screens off after</span>
+						<div class="select-wrapper"><select class="w-auto pr-8!" bind:value={$settings.sleep_timeout_minutes}>
+							<option value={0}>Never</option><option value={1}>1 minute</option><option value={5}>5 minutes</option><option value={10}>10 minutes</option><option value={30}>30 minutes</option><option value={60}>60 minutes</option>
+						</select></div>
+					</div>
+					<label class="flex items-center justify-between px-4 py-3 cursor-pointer">
+						<span>Turn the screens off when the computer is locked</span>
+						<span class="relative inline-flex"><input type="checkbox" class="sr-only peer" bind:checked={$settings.sleep_when_computer_locked} />
+							<span class="w-10 h-5 bg-neutral-600 rounded-full peer-checked:bg-blue-600 transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:w-4 after:h-4 after:bg-white after:rounded-full after:transition-all peer-checked:after:translate-x-5"></span></span>
+					</label>
+				</div>
+
+				<div class="flex flex-col bg-neutral-900 border border-neutral-700 rounded-xl divide-y divide-neutral-800">
+					<div class="px-4 py-2 text-xs font-semibold tracking-wide uppercase text-neutral-500">Startup</div>
+					<div class="flex items-center justify-between px-4 py-3">
+						<div class="flex flex-col"><span>Boot logo</span><span class="text-xs text-neutral-500">Image shown on the screens at power-up (320 × 240)</span></div>
+						<button class="px-3 py-1.5 text-sm opacity-50 cursor-not-allowed text-neutral-200 bg-neutral-700 border border-neutral-600 rounded-lg" disabled title="Not available yet">Replace…</button>
+					</div>
+				</div>
+
+				<div class="flex flex-col bg-neutral-900 border border-red-900/60 rounded-xl divide-y divide-neutral-800">
+					<div class="px-4 py-2 text-xs font-semibold tracking-wide uppercase text-red-400/80">Reset</div>
+					<div class="flex items-center justify-between px-4 py-3">
+						<div class="flex flex-col"><span>Reset this device</span><span class="text-xs text-neutral-500">Removes its profiles and actions</span></div>
+						<button class="px-3 py-1.5 text-sm text-red-200 bg-red-950/40 hover:bg-red-900/50 border border-red-900/70 rounded-lg transition-colors" on:click={() => resetDevice(false)}>Reset</button>
+					</div>
+				</div>
+			</div>
 		{:else if tab == "scenes"}
 			<div class="flex flex-col w-[320px] h-[300px] border border-neutral-700 rounded-lg overflow-hidden">
 				<div class="grow overflow-auto">
