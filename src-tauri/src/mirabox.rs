@@ -30,7 +30,7 @@ static DEVICES: LazyLock<RwLock<HashMap<String, std::sync::Arc<Device>>>> = Lazy
 
 const IMAGE_FORMAT: ImageFormat = ImageFormat {
 	mode: ImageMode::JPEG,
-	size: (60, 60),
+	size: (72, 72),
 	rotation: ImageRotation::Rot90,
 	mirror: ImageMirroring::None,
 };
@@ -87,7 +87,7 @@ pub async fn update_image(context: &crate::shared::Context, image: Option<&str>)
 			let bytes = base64::engine::general_purpose::STANDARD.decode(data)?;
 			let decoded = image::load_from_memory(&bytes)?;
 			log::debug!("Mirabox: sending a {}x{} image to key {}", decoded.width(), decoded.height(), context.position);
-			// The panels are 60x60 (confirmed with a size test on hardware): shrink with Lanczos, then sharpen
+			// The panels are 72x72 (a size test on hardware: 64 and 72 fit, 80 and above overflow; 60 only fills the top-left corner): shrink with Lanczos, then sharpen
 			// a little to counter the blur of such a small screen, and encode at the best JPEG quality.
 			let (width, height) = (IMAGE_FORMAT.size.0 as u32, IMAGE_FORMAT.size.1 as u32);
 			let small = decoded.resize_exact(width, height, image::imageops::FilterType::Lanczos3).unsharpen(0.6, 1).rotate90();
