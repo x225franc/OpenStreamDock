@@ -30,6 +30,93 @@
 	],
 	"Actions": [
 		{
+			"Name": "Super Hotkeys",
+			"Icon": "icons/sd_super.png",
+			"Tooltip": "Send a keyboard shortcut",
+			"UUID": "com.hotspot.streamdock.system.super.hotkey",
+			"Controllers": [
+				"Keypad",
+				"Encoder"
+			],
+			"PropertyInspectorPath": "propertyInspector/hotkey.html",
+			"States": [
+				{
+					"Image": "icons/btn_sd_super.png",
+					"TitleAlignment": "bottom"
+				}
+			],
+			"SupportedInMultiActions": true
+		},
+		{
+			"Name": "Mouse event",
+			"Icon": "icons/sd_mouse.png",
+			"Tooltip": "Click, move, scroll or drag the mouse",
+			"UUID": "com.hotspot.streamdock.mouse.event",
+			"Controllers": [
+				"Keypad",
+				"Encoder"
+			],
+			"PropertyInspectorPath": "propertyInspector/mouseEvent.html",
+			"States": [
+				{
+					"Image": "icons/btn_sd_mouse.png",
+					"TitleAlignment": "bottom"
+				}
+			],
+			"SupportedInMultiActions": true
+		},
+		{
+			"Name": "Password",
+			"Icon": "icons/sd_password.png",
+			"Tooltip": "Type a saved password",
+			"UUID": "com.hotspot.streamdock.system.password",
+			"Controllers": [
+				"Keypad"
+			],
+			"PropertyInspectorPath": "propertyInspector/password.html",
+			"States": [
+				{
+					"Image": "icons/btn_sd_password.png",
+					"TitleAlignment": "bottom"
+				}
+			],
+			"SupportedInMultiActions": true
+		},
+		{
+			"Name": "Close",
+			"Icon": "icons/sd_close.png",
+			"Tooltip": "Close an application",
+			"UUID": "com.hotspot.streamdock.system.close",
+			"Controllers": [
+				"Keypad"
+			],
+			"PropertyInspectorPath": "propertyInspector/close.html",
+			"States": [
+				{
+					"Image": "icons/btn_sd_close.png",
+					"TitleAlignment": "bottom"
+				}
+			],
+			"SupportedInMultiActions": true
+		},
+		{
+			"Name": "OpenApps",
+			"Icon": "icons/sd_openapps.png",
+			"Tooltip": "Open one of your saved applications",
+			"UUID": "com.hotspot.streamdock.system.openApps",
+			"Controllers": [
+				"Keypad"
+			],
+			"PropertyInspectorPath": "propertyInspector/openApps.html",
+			"States": [
+				{
+					"Image": "icons/btn_sd_openapps.png",
+					"TitleAlignment": "bottom"
+				}
+			],
+			"SupportedInMultiActions": true
+		},
+		{
 			"Name": "Hotkey",
 			"Icon": "icons/sd_hotkey.png",
 			"Tooltip": "Send a keyboard shortcut",

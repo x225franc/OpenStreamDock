@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<link rel="stylesheet" href="sdpi.css" />
+		<script>
+			let settings = {};
+			let controller = "Keypad";
+			let socket, context;
+			function save() {
+				socket.send(JSON.stringify({ event: "setSettings", context, payload: settings }));
+			}
+			function connectElgatoStreamDeckSocket(port, uuid, registerEvent, info, actionInfo) {
+				socket = new WebSocket("ws://127.0.0.1:" + port);
+				actionInfo = JSON.parse(actionInfo);
+				context = actionInfo.context;
+				controller = actionInfo.payload.controller;
+				settings = actionInfo.payload.settings || {};
+				socket.onopen = () => socket.send(JSON.stringify({ event: registerEvent, uuid }));
+				init();
+			}
+		</script>
+		<script>
+			function init() {
+				document.getElementById("path").value = settings.path ?? "";
+				document.getElementById("force").checked = !!settings.forceOut;
+			}
+		</script>
+	</head>
+	<body>
+		<div class="sdpi-item"><div class="sdpi-item-label">Application</div><input id="path" class="sdpi-item-value" placeholder="C:\\Program Files\\App\\app.exe" oninput="settings.path = this.value; save()" /></div>
+		<div class="sdpi-item"><div class="sdpi-item-label">Force close</div><input id="force" type="checkbox" onchange="settings.forceOut = this.checked; save()" /></div>
+
+	</body>
+</html>

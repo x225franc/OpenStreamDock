@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<link rel="stylesheet" href="sdpi.css" />
+		<script>
+			let settings = {};
+			let controller = "Keypad";
+			let socket, context;
+			function save() {
+				socket.send(JSON.stringify({ event: "setSettings", context, payload: settings }));
+			}
+			function connectElgatoStreamDeckSocket(port, uuid, registerEvent, info, actionInfo) {
+				socket = new WebSocket("ws://127.0.0.1:" + port);
+				actionInfo = JSON.parse(actionInfo);
+				context = actionInfo.context;
+				controller = actionInfo.payload.controller;
+				settings = actionInfo.payload.settings || {};
+				socket.onopen = () => socket.send(JSON.stringify({ event: registerEvent, uuid }));
+				init();
+			}
+		</script>
+		<script>
+			function fill() {
+				const select = document.getElementById("app");
+				select.innerHTML = (settings.applications ?? []).map((a, i) => `<option value="${i}">${a.path.split(/[\\/]/).pop()}</option>`).join("");
+				select.value = String(settings.appId ?? 0);
+			}
+			function add() {
+				const box = document.getElementById("newpath");
+				if (!box.value.trim()) return;
+				settings.applications = [...(settings.applications ?? []), { path: box.value.trim() }];
+				if (settings.appId === undefined || settings.appId < 0) settings.appId = 0;
+				box.value = "";
+				save();
+				fill();
+			}
+			function init() { fill(); }
+		</script>
+	</head>
+	<body>
+		<div class="sdpi-item"><div class="sdpi-item-label">Application</div><select id="app" class="sdpi-item-value" onchange="settings.appId = Number(this.value); save()"></select></div>
+		<div class="sdpi-item"><div class="sdpi-item-label">Add</div><span><input id="newpath" class="sdpi-item-value" placeholder="Path of an application to add" /> <button onclick="add()">Add</button></span></div>
+
+	</body>
+</html>

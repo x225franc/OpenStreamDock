@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<link rel="stylesheet" href="sdpi.css" />
+		<script>
+			let settings = {};
+			let controller = "Keypad";
+			let socket, context;
+			function save() {
+				socket.send(JSON.stringify({ event: "setSettings", context, payload: settings }));
+			}
+			function connectElgatoStreamDeckSocket(port, uuid, registerEvent, info, actionInfo) {
+				socket = new WebSocket("ws://127.0.0.1:" + port);
+				actionInfo = JSON.parse(actionInfo);
+				context = actionInfo.context;
+				controller = actionInfo.payload.controller;
+				settings = actionInfo.payload.settings || {};
+				socket.onopen = () => socket.send(JSON.stringify({ event: registerEvent, uuid }));
+				init();
+			}
+		</script>
+		<script>
+			let evKey, btnKey, xKey, yKey, amountKey;
+			function mod(name, box) {
+				settings[name] = box.checked;
+				settings.openModifier = ["Win", "Shift", "Ctrl", "Alt"].some((k) => settings[k]) ? 1 : 0;
+				save();
+			}
+			function show() {
+				const ev = Number(document.getElementById("ev").value);
+				const wheel = ev == 3;
+				document.getElementById("btn").innerHTML = wheel
+					? '<option value="0">Mouse Vertical Wheel</option><option value="1">Mouse Horizontal Wheel</option>'
+					: '<option value="0">Mouse Left Button</option><option value="1">Mouse Right Button</option>';
+				document.getElementById("btn").value = String(settings[btnKey] ?? 0);
+				document.getElementById("amountRow").style.display = wheel ? "" : "none";
+				const pos = ev != 3;
+				for (const id of ["x", "y"]) document.getElementById(id).closest(".sdpi-item").style.display = pos ? "" : "none";
+				for (const id of ["dest1", "dest2"]) document.getElementById(id).style.display = ev == 4 ? "" : "none";
+			}
+			function init() {
+				const knob = controller == "Encoder";
+				const sfx = knob ? "Knob" : "";
+				evKey = "mouseEventIndex" + sfx; btnKey = "mouseButtonIndex" + sfx; xKey = "xCoordinate" + sfx; yKey = "yCoordinate" + sfx;
+				amountKey = knob ? "amountOfWheelMovementknob" : "amountOfWheelMovement";
+				document.getElementById("ev").value = String(knob ? 3 : settings[evKey] ?? 0);
+				if (knob) { settings[evKey] = 3; document.getElementById("ev").disabled = true; }
+				document.getElementById("x").value = settings[xKey] >= 0 ? settings[xKey] : "";
+				document.getElementById("y").value = settings[yKey] >= 0 ? settings[yKey] : "";
+				document.getElementById("dx").value = settings.xCoordinateDest >= 0 ? settings.xCoordinateDest : "";
+				document.getElementById("dy").value = settings.yCoordinateDest >= 0 ? settings.yCoordinateDest : "";
+				document.getElementById("amount").value = settings[amountKey] ?? 1;
+				for (const k of ["Win", "Shift", "Ctrl", "Alt"]) document.getElementById("m" + k).checked = !!settings[k];
+				show();
+			}
+		</script>
+	</head>
+	<body>
+		<div class="sdpi-item"><div class="sdpi-item-label">Event</div><select id="ev" class="sdpi-item-value" onchange="settings[evKey] = Number(this.value); save(); show()"><option value="0">Mouse Click</option><option value="1">Mouse Double Click</option><option value="2">Mouse Move</option><option value="3">Mouse Wheel Scroll</option><option value="4">Drag and drop with mouse</option></select></div>
+		<div class="sdpi-item"><div class="sdpi-item-label">Button</div><select id="btn" class="sdpi-item-value" onchange="settings[btnKey] = Number(this.value); save()"></select></div>
+		<div class="sdpi-item"><div class="sdpi-item-label">X</div><input id="x" type="number" class="sdpi-item-value" placeholder="-1 = current position" oninput="settings[xKey] = this.value === '' ? -1 : Number(this.value); save()" /></div>
+		<div class="sdpi-item"><div class="sdpi-item-label">Y</div><input id="y" type="number" class="sdpi-item-value" placeholder="-1 = current position" oninput="settings[yKey] = this.value === '' ? -1 : Number(this.value); save()" /></div>
+		<div class="sdpi-item" id="dest1"><div class="sdpi-item-label">Destination X</div><input id="dx" type="number" class="sdpi-item-value" oninput="settings.xCoordinateDest = this.value === '' ? -1 : Number(this.value); save()" /></div>
+		<div class="sdpi-item" id="dest2"><div class="sdpi-item-label">Destination Y</div><input id="dy" type="number" class="sdpi-item-value" oninput="settings.yCoordinateDest = this.value === '' ? -1 : Number(this.value); save()" /></div>
+		<div class="sdpi-item" id="amountRow"><div class="sdpi-item-label">Scroll amount</div><input id="amount" type="number" min="1" class="sdpi-item-value" oninput="settings[amountKey] = Number(this.value) || 1; save()" /></div>
+		<div class="sdpi-item"><div class="sdpi-item-label">Hold keys</div><span><label><input id="mWin" type="checkbox" onchange="mod('Win', this)" /> Win</label> <label><input id="mShift" type="checkbox" onchange="mod('Shift', this)" /> Shift</label> <label><input id="mCtrl" type="checkbox" onchange="mod('Ctrl', this)" /> Ctrl</label> <label><input id="mAlt" type="checkbox" onchange="mod('Alt', this)" /> Alt</label></span></div>
+
+	</body>
+</html>

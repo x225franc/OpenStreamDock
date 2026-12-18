@@ -81,6 +81,11 @@ async fn main() -> OpenActionResult<()> {
 	register_action(toolbox::TextAction).await;
 	register_action(toolbox::WebsiteAction).await;
 	register_action(toolbox::OpenAction).await;
+	register_action(toolbox::OpenAppsAction).await;
+	register_action(toolbox::CloseAction).await;
+	register_action(toolbox::PasswordAction).await;
+	register_action(toolbox::SuperHotkeyAction).await;
+	register_action(toolbox::MouseEventAction).await;
 
 	run(std::env::args().collect()).await
 }

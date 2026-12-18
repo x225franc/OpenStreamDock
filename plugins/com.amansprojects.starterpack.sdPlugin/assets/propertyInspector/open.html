@@ -23,10 +23,13 @@
 		<script>
 			function init() {
 				document.getElementById("path").value = settings.path ?? "";
+				document.getElementById("args").value = settings.appArguments ?? "";
 			}
 		</script>
 	</head>
 	<body>
 		<div class="sdpi-item"><div class="sdpi-item-label">Path</div><input id="path" class="sdpi-item-value" placeholder="C:\\Program Files\\App\\app.exe" oninput="settings.path = this.value; save()" /></div>
+		<div class="sdpi-item"><div class="sdpi-item-label">Arguments</div><input id="args" class="sdpi-item-value" oninput="settings.appArguments = this.value; save()" /></div>
+
 	</body>
 </html>
