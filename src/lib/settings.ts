@@ -12,6 +12,7 @@ export type Settings = {
 	separatewine: boolean;
 	developer: boolean;
 	disableelgato: boolean;
+	always_on_top: boolean;
 	title_hidden: boolean;
 	title_position: string;
 	title_font: string;

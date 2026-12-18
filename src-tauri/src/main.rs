@@ -117,6 +117,10 @@ async fn main() {
 		.setup(|app| {
 			APP_HANDLE.set(app.handle().clone()).unwrap();
 
+			if store::get_settings().value.always_on_top {
+				let _ = app.get_webview_window("main").unwrap().set_always_on_top(true);
+			}
+
 			#[cfg(windows)]
 			if !std::env::args().any(|v| v == "--hide") {
 				let _ = app.get_webview_window("main").unwrap().show();

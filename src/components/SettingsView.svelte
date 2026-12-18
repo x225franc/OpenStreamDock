@@ -155,6 +155,7 @@
 				</div>
 			</div>
 			<label class="flex items-center space-x-2 self-start"><input type="checkbox" bind:checked={$settings.autolaunch} /><span>Power on (launch at startup)</span></label>
+			<label class="flex items-center space-x-2 self-start"><input type="checkbox" bind:checked={$settings.always_on_top} /><span>Always on top</span></label>
 			<label class="flex items-center space-x-2 self-start ml-6"><input type="checkbox" bind:checked={$settings.background} /><span>Minimize (keep running in the background)</span></label>
 			<button class="w-full px-3 py-1.5 text-sm text-neutral-200 bg-neutral-700 hover:bg-neutral-600 border border-neutral-600 rounded-lg transition-colors" on:click={() => invoke("open_url", { url: "https://github.com/x225franc/OpenStreamDock#readme" })}>User Guide</button>
 			<button class="w-full px-3 py-1.5 text-sm text-neutral-200 bg-neutral-700 hover:bg-neutral-600 border border-neutral-600 rounded-lg transition-colors" on:click={() => resetDevice(false)}>Reset the current device</button>

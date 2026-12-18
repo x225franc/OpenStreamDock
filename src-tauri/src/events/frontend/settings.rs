@@ -20,13 +20,16 @@ pub async fn get_settings() -> crate::store::Settings {
 }
 
 #[command]
-pub async fn set_settings(_app: AppHandle, settings: crate::store::Settings) -> Result<(), Error> {
+pub async fn set_settings(app: AppHandle, settings: crate::store::Settings) -> Result<(), Error> {
 	#[cfg(not(debug_assertions))]
 	let _ = match settings.autolaunch {
 		true => _app.autolaunch().enable(),
 		false => _app.autolaunch().disable(),
 	};
 
+	if let Some(window) = app.get_webview_window("main") {
+		let _ = window.set_always_on_top(settings.always_on_top);
+	}
 	crate::events::outbound::devices::set_brightness(settings.brightness).await?;
 	crate::device_sleep::update_sleep_timeout_minutes(settings.sleep_timeout_minutes).await?;
 	crate::device_sleep::update_sleep_when_computer_locked(settings.sleep_when_computer_locked).await?;
