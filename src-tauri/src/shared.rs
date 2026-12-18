@@ -491,7 +491,7 @@ pub static CATEGORIES: LazyLock<RwLock<HashMap<String, Category>>> = LazyLock::n
 				.unwrap(),
 				serde_json::from_value(serde_json::json!(
 					{
-						"name": "Toggle Action",
+						"name": "Multi Action LunBo",
 						"icon": "opendeck/toggle-action.png",
 						"plugin": "opendeck",
 						"uuid": "opendeck.toggleaction",

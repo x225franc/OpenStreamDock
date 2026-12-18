@@ -127,6 +127,10 @@ BUILTIN = {
     "com.hotspot.streamdock.page.next": ("Next Page", "nextPage", ["Keypad"]),
     "com.hotspot.streamdock.page.change": ("Change Page", "changePage", ["Encoder"]),
     "com.hotspot.streamdock.profile.rotate": ("Scene Shift", "switchProfile", ["Keypad", "Encoder"]),
+    # Operation Flow: Stream Dock's routine/toggle run every child; LunBo runs one child per press (OpenDeck's toggle action).
+    "com.hotspot.streamdock.multiactions.routine": ("Multi Action", "multi-action", ["Keypad"], "opendeck.multiaction"),
+    "com.hotspot.streamdock.multiactions.toggle": ("Multi Action", "multi-action", ["Keypad"], "opendeck.multiaction"),
+    "com.hotspot.streamdock.multiactions.LunBo": ("Multi Action LunBo", "toggle-action", ["Keypad"], "opendeck.toggleaction"),
 }
 
 def convert_action(a, controller, pm_actions):
@@ -207,6 +211,21 @@ def main():
             fp = os.path.join(out_dir0, e)
             shutil.rmtree(fp) if os.path.isdir(fp) else os.remove(fp)
 
+    def plugin_instance(a, uuid, settings, ctx, pp):
+            act = dict(pm_actions[uuid]); plug = plugin_of[uuid]
+            icon_kind = {"systemvolume": "volume", "devicebrightness": "brightness", "multimedia": "multimedia", "inputsimulation": "super" if "super" in a.get("UUID", "") else None}.get(uuid.split(".")[-1])
+            st = state_of(a, os.path.join(pp, "Images"), make_icon(icon_kind) if icon_kind else "actionDefaultImage")
+            pi = abs_in(plugdir, plug, act.get("PropertyInspectorPath", ""))
+            act_states = [{**state_of({}, "", "actionDefaultImage"), "image": convert_icon(os.path.join(plugdir, plug, x.get("Image", "")))} if x.get("Image") else state_of({}, "", "actionDefaultImage")
+                          for x in act.get("States", [])] or [state_of({}, "", "actionDefaultImage")]
+            inst = {"action": {"name": act["Name"], "uuid": act["UUID"], "plugin": plug, "tooltip": act.get("Tooltip", ""),
+                               "icon": convert_icon(abs_in(plugdir, plug, act.get("Icon", ""))),
+                               "disable_automatic_states": False, "visible_in_action_list": True, "supported_in_multi_actions": True,
+                               "property_inspector": pi, "controllers": act.get("Controllers", ["Keypad"]), "encoder": None,
+                               "states": act_states},
+                    "context": ctx, "states": [st], "current_state": 0, "settings": settings, "children": None}
+            return inst
+
     stats = collections.Counter(); skipped = collections.Counter(); used_names = collections.Counter()
     # Final profile id of every imported profile, so Scene Shift can point at it.
     scene_of, names_seen = {}, collections.Counter()
@@ -228,15 +247,25 @@ def main():
                 if not conv: skipped[a.get("UUID", "?").replace("com.hotspot.streamdock.", "")] += 1; continue
                 uuid, settings = conv
                 if uuid in BUILTIN:
-                    bname, bicon, bctrl = BUILTIN[uuid]
+                    bname, bicon, bctrl, *target = BUILTIN[uuid]
                     ctx = f"{device}.{pid}.{m[0]}.{m[1]}.0"
-                    path_icon = f"opendeck/streamdock/{bicon}.png"
+                    path_icon = f"opendeck/{bicon}.png" if bicon in ("multi-action", "toggle-action") else f"opendeck/streamdock/{bicon}.png"
                     st = state_of(a, os.path.join(pp, "Images"), path_icon)
                     bstate = {**state_of({}, "", path_icon), "image": path_icon}
-                    inst = {"action": {"name": bname, "uuid": uuid, "plugin": "opendeck", "tooltip": "", "icon": path_icon,
+                    inst = {"action": {"name": bname, "uuid": target[0] if target else uuid, "plugin": "opendeck", "tooltip": "", "icon": path_icon,
                                        "disable_automatic_states": False, "visible_in_action_list": True, "supported_in_multi_actions": False,
                                        "property_inspector": "", "controllers": bctrl, "encoder": None, "states": [bstate]},
                             "context": ctx, "states": [st], "current_state": 0, "settings": {}, "children": None}
+                    if target:  # Operation Flow parent: import the child actions
+                        kids = []
+                        for idx, ch in enumerate(a.get("Actions") or [], 1):
+                            cconv = convert_action(ch, "Keypad", pm_actions)
+                            if not cconv or cconv[0] in BUILTIN or cconv[0] not in pm_actions:
+                                skipped["multi action child: " + ch.get("UUID", "?").replace("com.hotspot.streamdock.", "")] += 1; continue
+                            kids.append(plugin_instance(ch, cconv[0], cconv[1], f"{device}.{pid}.{m[0]}.{m[1]}.{idx}", pp))
+                        inst["children"] = kids
+                        if target[0] == "opendeck.toggleaction": inst["states"] = [dict(st) for _ in range(max(1, len(kids)))]
+                        stats["children"] += len(kids)
                     if uuid.endswith("profile.rotate"):
                         sid = str(a.get("Settings", {}).get("ProfileUUID", "") or "").replace(".sdProfile", "")
                         if sid in ("", "NextScene", "PreviousScene"):
@@ -249,20 +278,9 @@ def main():
                             skipped["scene shift (target no longer exists)"] += 1; continue
                     (keys if m[0] == "Keypad" else sliders)[m[1]] = inst; stats[uuid.split(".")[-1]] += 1
                     continue
-                act = dict(pm_actions[uuid]); plug = plugin_of[uuid]
-                icon_kind = {"systemvolume": "volume", "devicebrightness": "brightness", "multimedia": "multimedia", "inputsimulation": "super" if "super" in a.get("UUID", "") else None}.get(uuid.split(".")[-1])
-                st = state_of(a, os.path.join(pp, "Images"), make_icon(icon_kind) if icon_kind else "actionDefaultImage")
                 kind, position = m
                 ctx = f"{device}.{pid}.{kind}.{position}.0"
-                pi = abs_in(plugdir, plug, act.get("PropertyInspectorPath", ""))
-                act_states = [{**state_of({}, "", "actionDefaultImage"), "image": convert_icon(os.path.join(plugdir, plug, x.get("Image", "")))} if x.get("Image") else state_of({}, "", "actionDefaultImage")
-                              for x in act.get("States", [])] or [state_of({}, "", "actionDefaultImage")]
-                inst = {"action": {"name": act["Name"], "uuid": act["UUID"], "plugin": plug, "tooltip": act.get("Tooltip", ""),
-                                   "icon": convert_icon(abs_in(plugdir, plug, act.get("Icon", ""))),
-                                   "disable_automatic_states": False, "visible_in_action_list": True, "supported_in_multi_actions": True,
-                                   "property_inspector": pi, "controllers": act.get("Controllers", ["Keypad"]), "encoder": None,
-                                   "states": act_states},
-                        "context": ctx, "states": [st], "current_state": 0, "settings": settings, "children": None}
+                inst = plugin_instance(a, uuid, settings, ctx, pp)
                 (keys if kind == "Keypad" else sliders)[position] = inst; stats[uuid.split(".")[-1]] += 1
             path = os.path.join(out_dir, *pid.split("/")) + ".json"
             if not args.dry_run:
