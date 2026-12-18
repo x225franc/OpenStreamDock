@@ -7,9 +7,11 @@
 	import { getWebserverUrl, getWebSocketPort } from "$lib/ports";
 	import { inspectedInstance } from "$lib/propertyInspector";
 
+	import InstanceEditor from "./InstanceEditor.svelte";
 	import { invoke } from "@tauri-apps/api/core";
 	import { listen } from "@tauri-apps/api/event";
 
+	let showIconEditor = false;
 	let iframes: { [context: string]: HTMLIFrameElement } = {};
 	let iframeContainer: HTMLDivElement;
 	let iframeClosePopup: HTMLButtonElement;
@@ -168,6 +170,9 @@
 		.concat(profile.sliders.filter(nonNull))
 		.concat(profile.infobars.filter(nonNull));
 
+	$: inspected = typeof $inspectedInstance == "string" ? (instances.find((i) => i.context == $inspectedInstance) ?? null) : null;
+	$: if (!inspected) showIconEditor = false;
+
 	listen("plugin_reloaded", ({ payload }: { payload: string }) => {
 		for (const instance of instances) {
 			if (instance.action.plugin == payload && iframes[instance.context]) {
@@ -196,6 +201,17 @@
 	>
 		✕
 	</button>
+	{#if inspected}
+		<div class="flex flex-row items-center justify-between px-4 py-2 border-b border-neutral-700 text-sm text-neutral-300">
+			<span>{inspected.action.name}</span>
+			<button class="px-3 py-1 bg-neutral-700 hover:bg-neutral-600 border border-neutral-600 rounded-lg" on:click={() => (showIconEditor = true)}>
+				Customize icon &amp; title
+			</button>
+		</div>
+		{#if showIconEditor}
+			<InstanceEditor bind:instance={inspected} bind:showEditor={showIconEditor} />
+		{/if}
+	{/if}
 	{#each instances as instance (instance.context)}
 		{#if instance.action.property_inspector}
 			<iframe
