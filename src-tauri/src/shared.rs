@@ -181,7 +181,7 @@ impl Default for ActionState {
 			colour: "#FFFFFF".to_owned(),
 			stroke_colour: "#000000".to_owned(),
 			alignment: "middle".to_owned(),
-			family: "Liberation Sans".to_owned(),
+			family: if cfg!(windows) { "Segoe UI" } else { "Liberation Sans" }.to_owned(),
 			style: "Regular".to_owned(),
 			size: FontSize(16),
 			stroke_size: FontSize(3),
@@ -229,6 +229,11 @@ pub struct Action {
 	#[serde_inline_default(true)]
 	#[serde(alias = "SupportedInMultiActions")]
 	pub supported_in_multi_actions: bool,
+
+	/// Stream Deck's `UserTitleEnabled`: false when the action draws its own text, so the user title is disabled.
+	#[serde_inline_default(true)]
+	#[serde(alias = "UserTitleEnabled")]
+	pub user_title_enabled: bool,
 
 	#[serde_inline_default(String::new())]
 	#[serde(alias = "PropertyInspectorPath")]

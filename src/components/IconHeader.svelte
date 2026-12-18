@@ -20,6 +20,7 @@
 	let circular = false;
 
 	$: s = instance.states[state];
+	$: titleEnabled = instance.action.user_title_enabled !== false;
 	$: renderImage(canvas, null, s, instance.action.states[state]?.image ?? instance.action.icon, false, false, true, false, false, 0);
 	function save() {
 		invoke("set_state", { context: instance.context, index: state, state: instance.states[state] });
@@ -119,11 +120,13 @@
 		<input
 			id="ih-title"
 			class="grow px-2 py-1 bg-neutral-700 border border-neutral-600 rounded"
-			placeholder={s.text}
+			class:opacity-60={!titleEnabled}
+			disabled={!titleEnabled}
+			placeholder={titleEnabled ? s.text : "Disabled"}
 			bind:value={instance.states[state].text_override}
 			on:change={save}
 		/>
-		<button class="w-8 h-8 italic font-serif bg-neutral-700 border border-neutral-600 rounded" title="Font settings" on:click={onOpenEditor}>T</button>
+		<button class="w-8 h-8 italic font-serif bg-neutral-700 border border-neutral-600 rounded" title="Font settings" disabled={!titleEnabled} class:opacity-40={!titleEnabled} on:click={onOpenEditor}>T</button>
 	</div>
 </div>
 

@@ -13,6 +13,38 @@
 	import { invoke } from "@tauri-apps/api/core";
 	import { listen } from "@tauri-apps/api/event";
 
+	// Height of the settings pane. The default (auto) is the minimum; dragging the handle above it can only make it taller.
+	const MIN_HEIGHT = 256;
+	let customHeight: number | null = Number(localStorage.getItem("inspectorHeight")) || null;
+	let resizing = false;
+
+	function startResize(event: PointerEvent) {
+		const handle = event.currentTarget as HTMLElement;
+		const pane = handle.parentElement as HTMLElement;
+		const startY = event.clientY;
+		const startHeight = pane.getBoundingClientRect().height;
+		resizing = true;
+		handle.setPointerCapture(event.pointerId);
+		const move = (e: PointerEvent) => {
+			const max = Math.max(MIN_HEIGHT, window.innerHeight - 330);
+			customHeight = Math.min(max, Math.max(MIN_HEIGHT, startHeight + (startY - e.clientY)));
+		};
+		const stop = () => {
+			resizing = false;
+			handle.removeEventListener("pointermove", move);
+			handle.removeEventListener("pointerup", stop);
+			handle.removeEventListener("pointercancel", stop);
+			if (customHeight) localStorage.setItem("inspectorHeight", String(Math.round(customHeight)));
+		};
+		handle.addEventListener("pointermove", move);
+		handle.addEventListener("pointerup", stop);
+		handle.addEventListener("pointercancel", stop);
+	}
+	function resetHeight() {
+		customHeight = null;
+		localStorage.removeItem("inspectorHeight");
+	}
+
 	let showIconEditor = false;
 	let iframes: { [context: string]: HTMLIFrameElement } = {};
 	let iframeContainer: HTMLDivElement;
@@ -195,7 +227,17 @@
 	}}
 />
 
-<div class="grow min-h-64 max-h-96 overflow-auto bg-neutral-800 border-t border-neutral-700" bind:this={iframeContainer}>
+<div class="flex flex-col shrink-0 min-h-64" class:grow={!customHeight} class:max-h-96={!customHeight} style:height={customHeight ? `${customHeight}px` : undefined}>
+<div
+	role="separator"
+	aria-orientation="horizontal"
+	title="Drag to resize (double-click to reset)"
+	class="h-1.5 shrink-0 cursor-row-resize bg-neutral-700 hover:bg-blue-500 transition-colors"
+	class:bg-blue-500={resizing}
+	on:pointerdown|preventDefault={startResize}
+	on:dblclick={resetHeight}
+/>
+<div class="grow min-h-0 overflow-auto bg-neutral-800 border-t border-neutral-700" bind:this={iframeContainer}>
 	<button
 		bind:this={iframeClosePopup}
 		on:click={() => closePopup(iframePopupsOpen[iframePopupsOpen.length - 1])}
@@ -229,4 +271,5 @@
 			/>
 		{/if}
 	{/each}
+</div>
 </div>

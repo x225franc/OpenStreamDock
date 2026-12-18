@@ -111,19 +111,9 @@ pub async fn initialise_plugin(path: path::PathBuf, spawner_tx: mpsc::Sender<Spa
 				state.image = convert_icon(state_icon.to_str().unwrap().to_owned());
 			}
 
-			match state.family.clone().to_lowercase().trim() {
-				"arial" => "Liberation Sans",
-				"arial black" => "Archivo Black",
-				"comic sans ms" => "Comic Neue",
-				"courier" | "Courier New" => "Courier Prime",
-				"georgia" => "Tinos",
-				"impact" => "Anton",
-				"microsoft sans serif" | "Times New Roman" => "Liberation Serif",
-				"tahoma" | "Verdana" => "Open Sans",
-				"trebuchet ms" => "Fira Sans",
-				_ => continue,
+			if let Some(substitute) = substitute_font(&state.family) {
+				substitute.clone_into(&mut state.family);
 			}
-			.clone_into(&mut state.family);
 		}
 	}
 
@@ -573,5 +563,24 @@ async fn accept_connection(stream: TcpStream) {
 		Err(_) => {
 			let _ = crate::events::inbound::process_incoming_message(Ok(register_event), "", false).await;
 		}
+	}
+}
+
+/// Open-source stand-ins for common Windows/macOS fonts. Windows already ships the originals, so they are kept as-is there.
+fn substitute_font(family: &str) -> Option<&'static str> {
+	if cfg!(windows) {
+		return None;
+	}
+	match family.to_lowercase().trim() {
+		"arial" => Some("Liberation Sans"),
+		"arial black" => Some("Archivo Black"),
+		"comic sans ms" => Some("Comic Neue"),
+		"courier" | "courier new" => Some("Courier Prime"),
+		"georgia" => Some("Tinos"),
+		"impact" => Some("Anton"),
+		"microsoft sans serif" | "times new roman" => Some("Liberation Serif"),
+		"tahoma" | "verdana" => Some("Open Sans"),
+		"trebuchet ms" => Some("Fira Sans"),
+		_ => None,
 	}
 }
