@@ -7,6 +7,7 @@
 	import { getWebserverUrl, getWebSocketPort } from "$lib/ports";
 	import { inspectedInstance } from "$lib/propertyInspector";
 
+	import IconHeader from "./IconHeader.svelte";
 	import InstanceEditor from "./InstanceEditor.svelte";
 	import { invoke } from "@tauri-apps/api/core";
 	import { listen } from "@tauri-apps/api/event";
@@ -202,12 +203,8 @@
 		✕
 	</button>
 	{#if inspected}
-		<div class="flex flex-row items-center justify-between px-4 py-2 border-b border-neutral-700 text-sm text-neutral-300">
-			<span>{inspected.action.name}</span>
-			<button class="px-3 py-1 bg-neutral-700 hover:bg-neutral-600 border border-neutral-600 rounded-lg" on:click={() => (showIconEditor = true)}>
-				Customize icon &amp; title
-			</button>
-		</div>
+		<div class="px-4 pt-2 text-sm text-neutral-300 border-b border-neutral-700">{inspected.action.name}</div>
+		<IconHeader bind:instance={inspected} onOpenEditor={() => (showIconEditor = true)} />
 		{#if showIconEditor}
 			<InstanceEditor bind:instance={inspected} bind:showEditor={showIconEditor} />
 		{/if}
