@@ -92,7 +92,7 @@
 		<button
 			role="tab"
 			aria-selected={page.id == profile.id}
-			class="w-8 h-8 rounded-md text-sm border border-neutral-600 transition-colors"
+			class="flex items-center justify-center w-8 h-8 p-0 rounded-md text-sm border border-neutral-600 transition-colors"
 			class:bg-neutral-300={page.id == profile.id}
 			class:text-neutral-900={page.id == profile.id}
 			class:text-neutral-400={page.id != profile.id}
@@ -103,7 +103,7 @@
 			{i + 1}
 		</button>
 	{/each}
-	<button class="w-8 h-8 rounded-md text-xl leading-none border border-neutral-400 text-neutral-300 hover:bg-neutral-700 transition-colors" on:click={addPage} aria-label="Add page">+</button>
+	<button class="flex items-center justify-center w-8 h-8 p-0 rounded-md text-xl leading-none border border-neutral-400 text-neutral-300 hover:bg-neutral-700 transition-colors" on:click={addPage} aria-label="Add page">+</button>
 </div>
 
 <svelte:window on:click={() => (menu = null)} on:keydown={(e) => e.key == "Escape" && (menu = null)} />

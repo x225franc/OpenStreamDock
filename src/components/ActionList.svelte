@@ -82,14 +82,14 @@
 </script>
 
 <div class="flex flex-col w-[18rem] h-full bg-neutral-900 border-l border-neutral-700">
-	<div class="flex flex-row items-center mx-3 mt-3 mb-2 bg-neutral-800 border border-neutral-700 rounded-full">
+	<div class="flex flex-row items-center shrink-0 mx-3 mt-3 mb-2 bg-neutral-800 border border-neutral-700 rounded-full">
 		<MagnifyingGlass size="13" class="ml-3 mr-1 text-neutral-400" />
 		<input bind:value={query} class="w-full p-1.5 text-sm text-neutral-300" placeholder={$t("action_list.search_placeholder")} type="search" spellcheck="false" />
 	</div>
-	<div class="flex flex-row mx-3 mb-2 bg-neutral-800 rounded-full overflow-hidden">
+	<div class="flex flex-row shrink-0 h-9 mx-3 mb-2 bg-neutral-800 rounded-full overflow-hidden">
 		{#each [["Keypad", "Key"], ["Encoder", "Knob"]] as [value, label]}
 			<button
-				class="grow py-1.5 text-sm rounded-full border-b-2 {tab == value ? 'bg-neutral-700 text-white border-blue-500' : 'text-neutral-400 border-transparent hover:text-neutral-200'}"
+				class="grow h-full text-sm rounded-full border-b-2 {tab == value ? 'bg-neutral-700 text-white border-blue-500' : 'text-neutral-400 border-transparent hover:text-neutral-200'}"
 				on:click={() => setTab(value)}
 			>
 				{label}
