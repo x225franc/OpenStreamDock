@@ -231,3 +231,54 @@ pub async fn initialise_devices() {
 		}
 	}
 }
+
+/// Largest logo Stream Dock accepts (0x7f800 bytes); bigger files are refused by its uploader too.
+const MAX_LOGO_BYTES: usize = 0x7f800;
+/// The boot logo is a 320x240 picture.
+const LOGO_SIZE: (u32, u32) = (320, 240);
+/// Report payload size for protocol v2+ devices (we connect with protocol 3).
+const PACKET_SIZE: usize = 1024;
+
+/// Replace the picture the device shows at power-up. Stream Dock's protocol (decompiled from SDLibrary1.dll):
+/// `CRT\0\0 LOG <u32 big-endian size> <flag>`, then the JPEG in packet-sized reports, then `STP`.
+pub async fn set_boot_logo(id: &str, image: &str) -> Result<(), anyhow::Error> {
+	use image::{codecs::jpeg::JpegEncoder, imageops::FilterType, DynamicImage};
+
+	let device = DEVICES.read().await.get(id).cloned().ok_or_else(|| anyhow::anyhow!("device {id} is not connected"))?;
+	let data = image.split_once(',').ok_or_else(|| anyhow::anyhow!("image is not a data URL"))?.1;
+	let bytes = base64::engine::general_purpose::STANDARD.decode(data)?;
+	// Whatever the source size, scale it to cover 320x240 and crop the overflow.
+	let picture = image::load_from_memory(&bytes)?.resize_to_fill(LOGO_SIZE.0, LOGO_SIZE.1, FilterType::Lanczos3);
+	// The panel is mounted rotated: key images need Rot90, so the boot logo is sent the same way.
+	let picture = DynamicImage::ImageRgb8(picture.rotate90().to_rgb8());
+
+	let mut jpeg = Vec::new();
+	for quality in [90u8, 80, 70, 60, 50] {
+		jpeg.clear();
+		JpegEncoder::new_with_quality(&mut jpeg, quality).encode_image(&picture)?;
+		if jpeg.len() <= MAX_LOGO_BYTES {
+			break;
+		}
+	}
+	if jpeg.len() > MAX_LOGO_BYTES {
+		anyhow::bail!("the logo is too large even after compression");
+	}
+	log::info!("Mirabox: uploading a {}-byte boot logo", jpeg.len());
+
+	let mut header = vec![0x00, b'C', b'R', b'T', 0x00, 0x00, b'L', b'O', b'G'];
+	header.extend((jpeg.len() as u32).to_be_bytes());
+	header.push(0x01);
+	device.write_extended_data(&mut header).await?;
+
+	for chunk in jpeg.chunks(PACKET_SIZE) {
+		let mut report = Vec::with_capacity(PACKET_SIZE + 1);
+		report.push(0x00);
+		report.extend_from_slice(chunk);
+		report.resize(PACKET_SIZE + 1, 0);
+		device.write_data(&report).await?;
+	}
+
+	let mut finish = vec![0x00, b'C', b'R', b'T', 0x00, 0x00, b'S', b'T', b'P'];
+	device.write_extended_data(&mut finish).await?;
+	Ok(())
+}

@@ -108,6 +108,7 @@ async fn main() {
 			frontend::settings::set_settings,
 			frontend::settings::open_config_directory,
 			frontend::settings::reset_devices,
+			frontend::settings::set_boot_logo,
 			frontend::capture::start_screen_capture,
 			frontend::capture::get_capture_image,
 			frontend::capture::finish_capture,

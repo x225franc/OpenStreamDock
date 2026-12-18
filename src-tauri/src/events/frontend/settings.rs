@@ -179,3 +179,12 @@ pub async fn restore_config_directory(app: AppHandle) -> Result<(), Error> {
 
 	crate::shared::restart(&app);
 }
+
+#[command]
+pub async fn set_boot_logo(id: String, image: String) -> Result<(), Error> {
+	if !crate::mirabox::owns(&id) {
+		return Err(anyhow::anyhow!("this device does not support a custom boot logo").into());
+	}
+	crate::mirabox::set_boot_logo(&id, &image).await?;
+	Ok(())
+}

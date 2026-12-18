@@ -34,6 +34,34 @@
 		if (!profiles.includes(selectedScene)) selectedScene = "";
 	}
 	$: if (showPopup) loadDevices();
+	let logoInput: HTMLInputElement;
+	let logoBusy = false;
+	let logoMessage = "";
+	let logoError = false;
+	async function chooseLogo() {
+		const file = logoInput.files?.[0];
+		logoInput.value = "";
+		if (!file) return;
+		logoBusy = true;
+		logoMessage = "";
+		try {
+			const image = await new Promise<string>((resolve, reject) => {
+				const reader = new FileReader();
+				reader.onload = () => resolve(reader.result as string);
+				reader.onerror = () => reject(reader.error);
+				reader.readAsDataURL(file);
+			});
+			await invoke("set_boot_logo", { id: deviceId, image });
+			logoError = false;
+			logoMessage = "Boot logo sent. Power-cycle the device to see it.";
+		} catch (error) {
+			logoError = true;
+			logoMessage = `Failed: ${error}`;
+		} finally {
+			logoBusy = false;
+		}
+	}
+
 	$: serial = deviceId.startsWith("mb-") ? deviceId.slice(3) : deviceId;
 	async function addScene() {
 		let n = 1;
@@ -208,8 +236,16 @@
 				<div class="flex flex-col bg-neutral-900 border border-neutral-700 rounded-xl divide-y divide-neutral-800">
 					<div class="px-4 py-2 text-xs font-semibold tracking-wide uppercase text-neutral-500">Startup</div>
 					<div class="flex items-center justify-between px-4 py-3">
-						<div class="flex flex-col"><span>Boot logo</span><span class="text-xs text-neutral-500">Image shown on the screens at power-up (320 × 240)</span></div>
-						<button class="px-3 py-1.5 text-sm opacity-50 cursor-not-allowed text-neutral-200 bg-neutral-700 border border-neutral-600 rounded-lg" disabled title="Not available yet">Replace…</button>
+						<div class="flex flex-col"><span>Boot logo</span><span class="text-xs text-neutral-500">Image shown on the screens at power-up (320 × 240). Larger pictures are cropped and scaled automatically.</span>
+							{#if logoMessage}<span class="text-xs" class:text-green-400={!logoError} class:text-red-400={logoError}>{logoMessage}</span>{/if}</div>
+						<input type="file" accept="image/*" class="hidden" bind:this={logoInput} on:change={chooseLogo} />
+						<button
+							class="px-3 py-1.5 text-sm text-neutral-200 bg-neutral-700 border border-neutral-600 rounded-lg hover:bg-neutral-600 disabled:opacity-50 disabled:cursor-not-allowed"
+							disabled={!deviceId.startsWith("mb-") || logoBusy}
+							on:click={() => logoInput.click()}
+						>
+							{logoBusy ? "Uploading…" : "Replace…"}
+						</button>
 					</div>
 				</div>
 
