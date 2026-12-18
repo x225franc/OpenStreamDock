@@ -160,6 +160,9 @@
 		}
 	}
 
+	let profileOrder: string[] = [];
+	$: if (device?.id) invoke<string[]>("get_profile_order", { device: device.id }).then((order) => (profileOrder = order));
+
 	// Sidebar: one entry per profile; profiles made only of "Page N" sub-profiles collapse into a single entry.
 	const PAGE_ID = /^(.*)\/Page (\d+)$/;
 	$: sidebarEntries = (() => {
@@ -172,7 +175,12 @@
 				for (const id of ids) entries.push({ label: folder ? id : id, target: id, active: id == value, ids: [id] });
 			}
 		}
-		return entries.sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
+		// Stream Dock's own order when the importer saved one; anything not in it (new profiles) goes last, alphabetically.
+		const rank = (label: string) => {
+			const index = profileOrder.indexOf(label);
+			return index < 0 ? profileOrder.length : index;
+		};
+		return entries.sort((a, b) => rank(a.label) - rank(b.label) || a.label.localeCompare(b.label, undefined, { numeric: true }));
 	})();
 
 	async function deleteCurrentEntry() {

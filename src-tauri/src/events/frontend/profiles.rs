@@ -5,6 +5,13 @@ use crate::store::profiles::{PROFILE_STORES, acquire_locks_mut, get_device_profi
 
 use tauri::{AppHandle, Emitter, Manager, command};
 
+/// The order Stream Dock's sidebar showed the profiles in, saved by the importer next to the device's profiles. Empty when there is none.
+#[command]
+pub fn get_profile_order(device: &str) -> Vec<String> {
+	let path = crate::shared::config_dir().join("profiles").join(format!("{device}.order.json"));
+	std::fs::read_to_string(path).ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default()
+}
+
 #[command]
 pub fn get_profiles(device: &str) -> Result<Vec<String>, Error> {
 	Ok(get_device_profiles(device)?)

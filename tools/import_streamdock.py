@@ -144,6 +144,21 @@ def convert_action(a, controller, pm_actions):
     if u in pm_actions: return (u, s)  # action of another installed plugin (e.g. Krabs clock, CPU/GPU temperature)
     return None
 
+def stream_dock_order(serial):
+    """Profile folders in Stream Dock's sidebar order for the N3E (DataCache.db), or [] when unknown."""
+    import sqlite3
+    path = os.path.expandvars(r"%APPDATA%\HotSpot\StreamDock\config\DataCache.db")
+    if not os.path.isfile(path): return []
+    try:
+        con = sqlite3.connect("file:" + path.replace("\\", "/") + "?mode=ro", uri=True)
+        tables = [t for (t,) in con.execute("select name from sqlite_master where type='table' and name like 'MBox-N3E%'")]
+        out = []
+        for t in tables:
+            out += [r for (r,) in con.execute(f'select Profile from "{t}"')]
+        return out
+    except Exception:
+        return []
+
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--serial", default=None); ap.add_argument("--dry-run", action="store_true"); ap.add_argument("--clean", action="store_true", help="remove previously imported profiles first (keeps Default)")
     args = ap.parse_args()
@@ -164,13 +179,15 @@ def main():
             x = dict(x); x.setdefault("PropertyInspectorPath", pmj.get("PropertyInspectorPath", ""))
             pm_actions[x["UUID"]] = x; plugin_of[x["UUID"]] = pdir
 
-    # 1. Collect root profiles, deduplicate on (name + content).
-    seen, roots, uuid_to_h = set(), [], {}
+    # 1. Collect the profiles Stream Dock lists for this device, in the order of its sidebar (DataCache.db keeps that order).
+    order = stream_dock_order(args.serial)
+    roots, uuid_to_h = [], {}
     for d in sorted(os.listdir(SRC)):
         p = os.path.join(SRC, d)
         if not os.path.isfile(os.path.join(p, "manifest.json")): continue
         j = load_json(p)
         if j.get("DeviceSerialNumber") != args.serial: continue
+        if order and d not in order: continue
         page_ids = j.get("Pages", {}).get("Pages") or [d]
         pages = []
         for pid in page_ids:
@@ -178,11 +195,10 @@ def main():
             try: pages.append((pp, load_json(pp)))
             except Exception: pass
         sig = json.dumps([{k: {x: y for x, y in v.items() if x != "ActionID"} for k, v in sorted(pg.get("Actions", {}).items())} for _, pg in pages], sort_keys=True)
-        h = hashlib.md5((j.get("Name", "") + sig).encode()).hexdigest()
+        h = d  # every profile Stream Dock lists is kept, even when two have the same content
         uuid_to_h[d[:-10] if d.endswith(".sdProfile") else d] = h
-        if h in seen: continue
-        seen.add(h); roots.append((j.get("Name", "Profile"), pages, os.path.getmtime(os.path.join(p, "manifest.json")), h))
-    print(f"{len(roots)} distinct profiles for serial {args.serial}")
+        roots.append((j.get("Name", "Profile"), pages, os.path.getmtime(os.path.join(p, "manifest.json")), h))
+    print(f"{len(roots)} profiles for serial {args.serial}")
     out_dir0 = os.path.join(DST_ROOT, device)
     if args.clean and not args.dry_run and os.path.isdir(out_dir0):
         import shutil
@@ -194,12 +210,12 @@ def main():
     stats = collections.Counter(); skipped = collections.Counter(); used_names = collections.Counter()
     # Final profile id of every imported profile, so Scene Shift can point at it.
     scene_of, names_seen = {}, collections.Counter()
-    for name, pages, _, h in sorted(roots, key=lambda r: r[0].lower()):
+    for name, pages, _, h in sorted(roots, key=lambda r: order.index(r[3]) if r[3] in order else len(order)):
         b = sanitize(name); names_seen[b] += 1
         if names_seen[b] > 1: b = f"{b} {names_seen[b]}"
         scene_of[h] = (b, len(pages))
     out_dir = os.path.join(DST_ROOT, device)
-    for name, pages, _, _h in sorted(roots, key=lambda r: r[0].lower()):
+    for name, pages, _, _h in sorted(roots, key=lambda r: order.index(r[3]) if r[3] in order else len(order)):
         base = sanitize(name); used_names[base] += 1
         if used_names[base] > 1: base = f"{base} {used_names[base]}"
         for idx, (pp, pj) in enumerate(pages, 1):
@@ -252,6 +268,12 @@ def main():
             if not args.dry_run:
                 os.makedirs(os.path.dirname(path), exist_ok=True)
                 json.dump({"id": pid, "keys": keys, "sliders": sliders, "infobars": []}, open(path, "w", encoding="utf8"), ensure_ascii=False, indent=1)
+    if not args.dry_run:
+        final, counts = [], collections.Counter()
+        for name, _pages, _, _h in sorted(roots, key=lambda r: order.index(r[3]) if r[3] in order else len(order)):
+            b = sanitize(name); counts[b] += 1
+            final.append(b if counts[b] == 1 else f"{b} {counts[b]}")
+        with open(os.path.join(DST_ROOT, f"{device}.order.json"), "w", encoding="utf8") as f: json.dump(final, f, ensure_ascii=False)
     print("imported actions:", dict(stats)); print("skipped (no equivalent yet):", dict(skipped.most_common(15)))
 
 if __name__ == "__main__":

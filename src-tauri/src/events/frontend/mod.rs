@@ -71,7 +71,54 @@ pub async fn get_port_base() -> u16 {
 
 #[command]
 pub async fn get_categories() -> HashMap<String, Category> {
-	CATEGORIES.read().await.clone()
+	regroup(CATEGORIES.read().await.clone())
+}
+
+/// Which group an action belongs to, by id. Toolbox and Operation Flow mirror Stream Dock's groups; everything else that belongs to
+/// the application itself (pages, scenes, brightness and OpenDeck's own extras) lives in the single OpenStreamDock group, so there
+/// is never a separate "Stream Dock" group next to it. Actions that are not listed stay in the group of their plugin.
+fn group_of(uuid: &str) -> Option<&'static str> {
+	Some(match uuid {
+		"com.hotspot.streamdock.profile.rotate"
+		| "com.hotspot.streamdock.page.previous"
+		| "com.hotspot.streamdock.page.next"
+		| "com.hotspot.streamdock.page.change"
+		| "com.amansprojects.starterpack.devicebrightness"
+		| "com.amansprojects.starterpack.runcommand"
+		| "com.amansprojects.starterpack.openurl"
+		| "com.amansprojects.starterpack.inputsimulation"
+		| "com.amansprojects.starterpack.switchprofile" => crate::shared::PRODUCT_NAME,
+		"com.hotspot.streamdock.system.hotkey"
+		| "com.hotspot.streamdock.system.hotkeySwitch"
+		| "com.hotspot.streamdock.system.super.hotkey"
+		| "com.hotspot.streamdock.mouse.event"
+		| "com.hotspot.streamdock.system.text"
+		| "com.hotspot.streamdock.system.website"
+		| "com.hotspot.streamdock.system.open"
+		| "com.hotspot.streamdock.system.password"
+		| "com.hotspot.streamdock.system.close"
+		| "com.amansprojects.starterpack.multimedia"
+		| "com.amansprojects.starterpack.systemvolume" => "Toolbox",
+		"opendeck.multiaction" | "opendeck.toggleaction" => "Operation Flow",
+		_ => return None,
+	})
+}
+
+fn regroup(categories: HashMap<String, Category>) -> HashMap<String, Category> {
+	let mut result: HashMap<String, Category> = HashMap::new();
+	for (name, category) in categories {
+		for action in category.actions {
+			let target = group_of(&action.uuid).map(str::to_owned).unwrap_or_else(|| name.clone());
+			result.entry(target).or_insert_with(|| Category { icon: category.icon.clone(), actions: vec![] }).actions.push(action);
+		}
+	}
+	// Each of the application's own groups has its own icon, so that they cannot be mistaken for one another.
+	for (name, icon) in [("Toolbox", "opendeck/groups/toolbox.png"), ("Operation Flow", "opendeck/groups/operationflow.png"), (crate::shared::PRODUCT_NAME, "opendeck/groups/openstreamdock.png")] {
+		if let Some(category) = result.get_mut(name) {
+			category.icon = Some(icon.to_owned());
+		}
+	}
+	result
 }
 
 #[command]
