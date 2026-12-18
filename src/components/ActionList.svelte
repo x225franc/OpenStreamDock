@@ -30,7 +30,7 @@
 		filteredCategories = Object.entries(categories)
 			.sort((a, b) => (a[0] == PRODUCT_NAME ? -1 : b[0] == PRODUCT_NAME ? 1 : a[0].localeCompare(b[0])))
 			.map(([categoryName, { icon, actions }]): [string, { icon?: string; actions: Action[] }] => {
-				actions = actions.filter((action) => (action.controllers ?? ["Keypad"]).includes(tab));
+				actions = actions.filter((action) => (action.controllers?.length ? action.controllers : ["Keypad"]).includes(tab));
 				if (!categoryName.toLowerCase().includes(lowerCaseQuery)) {
 					actions = actions.filter((action) => action.name.toLowerCase().includes(lowerCaseQuery));
 				}
