@@ -1,3 +1,4 @@
+pub mod capture;
 pub mod instances;
 pub mod plugins;
 pub mod profiles;

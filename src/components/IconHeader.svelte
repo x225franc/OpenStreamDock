@@ -4,6 +4,8 @@
 	import { renderImage, resizeImage } from "$lib/rendererHelper";
 
 	import { invoke } from "@tauri-apps/api/core";
+	import { listen } from "@tauri-apps/api/event";
+	import { onDestroy, onMount } from "svelte";
 
 	export let instance: ActionInstance;
 	export let onOpenEditor: () => void;
@@ -37,6 +39,52 @@
 		close();
 		fileInput.click();
 	}
+	let unlisten: (() => void) | undefined;
+	onMount(async () => {
+		unlisten = await listen<string | null>("capture_done", async ({ payload }) => {
+			if (!payload) return;
+			const image = await shapeCapture(payload);
+			instance.states[state].image_override = image;
+			instance = instance;
+			save();
+		});
+	});
+	onDestroy(() => unlisten?.());
+
+	async function startCapture() {
+		close();
+		await invoke("start_screen_capture");
+	}
+
+	function shapeCapture(source: string): Promise<string> {
+		return new Promise((resolve) => {
+			const picture = new Image();
+			picture.onload = () => {
+				const size = 144;
+				const out = document.createElement("canvas");
+				out.width = out.height = size;
+				const ctx = out.getContext("2d")!;
+				ctx.save();
+				ctx.beginPath();
+				if (circular) ctx.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2);
+				else if (rounded) ctx.roundRect(0, 0, size, size, 28);
+				else ctx.rect(0, 0, size, size);
+				ctx.clip();
+				if (proportional) {
+					const k = Math.min(size / picture.width, size / picture.height);
+					const w = picture.width * k;
+					const h = picture.height * k;
+					ctx.drawImage(picture, (size - w) / 2, (size - h) / 2, w, h);
+				} else {
+					ctx.drawImage(picture, 0, 0, size, size);
+				}
+				ctx.restore();
+				resolve(out.toDataURL("image/png"));
+			};
+			picture.src = source;
+		});
+	}
+
 	function reset() {
 		close();
 		instance.states[state].image_override = null;
@@ -86,15 +134,14 @@
 		<div class="w-48 py-1 bg-neutral-700 border border-neutral-600 shadow-lg">
 			<div class="px-4 py-1.5 text-neutral-500">Icon</div>
 			<button class="block w-full px-4 py-1.5 text-left hover:bg-blue-600" on:click={pickFile}>Select Local File</button>
-			<button class="block w-full px-4 py-1.5 text-left text-neutral-500 cursor-not-allowed" disabled title="Not implemented yet">Open Icon Library</button>
-			<button class="block w-full px-4 py-1.5 text-left text-neutral-500 cursor-not-allowed" disabled title="Not implemented yet">Screen Capture</button>
+			<button class="block w-full px-4 py-1.5 text-left hover:bg-blue-600" on:click={startCapture}>Screen Capture</button>
 			<button class="flex w-full px-4 py-1.5 text-left hover:bg-blue-600 {showSub ? 'bg-blue-600' : ''}" on:mouseenter={() => (showSub = true)} on:click={() => (showSub = !showSub)}>
 				<span class="grow">Screenshot settings</span><span>›</span>
 			</button>
 			<button class="block w-full px-4 py-1.5 text-left hover:bg-blue-600" on:mouseenter={() => (showSub = false)} on:click={reset}>Reset to default</button>
 		</div>
 		{#if showSub}
-			<div class="absolute left-48 top-[72px] w-64 py-1 bg-neutral-700 border border-neutral-600 shadow-lg">
+			<div class="absolute left-48 top-[54px] w-64 py-1 bg-neutral-700 border border-neutral-600 shadow-lg">
 				<label class="flex justify-end items-center px-3 py-1 space-x-2">Proportional scaling: <input type="checkbox" bind:checked={proportional} /></label>
 				<label class="flex justify-end items-center px-3 py-1 space-x-2">Rounded corner screenshot: <input type="checkbox" bind:checked={rounded} /></label>
 				<label class="flex justify-end items-center px-3 py-1 space-x-2">Circular screenshot: <input type="checkbox" bind:checked={circular} /></label>

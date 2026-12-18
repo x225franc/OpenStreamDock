@@ -14,7 +14,7 @@
 	"CodePathMac": "x86_64-apple-darwin/bin/opendeck-starterpack",
 	"CodePathLin": "x86_64-unknown-linux-gnu/bin/opendeck-starterpack",
 	"Icon": "icons/plugin",
-	"Category": "OpenDeck",
+	"Category": "OpenStreamDock",
 	"OS": [
 		{
 			"Platform": "mac",
