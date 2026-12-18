@@ -87,7 +87,13 @@ pub async fn update_image(context: &crate::shared::Context, image: Option<&str>)
 			let bytes = base64::engine::general_purpose::STANDARD.decode(data)?;
 			let decoded = image::load_from_memory(&bytes)?;
 			log::debug!("Mirabox: sending a {}x{} image to key {}", decoded.width(), decoded.height(), context.position);
-			device.set_button_image(context.position, IMAGE_FORMAT, decoded).await?;
+			// The panels are 60x60 (confirmed with a size test on hardware): shrink with Lanczos, then sharpen
+			// a little to counter the blur of such a small screen, and encode at the best JPEG quality.
+			let (width, height) = (IMAGE_FORMAT.size.0 as u32, IMAGE_FORMAT.size.1 as u32);
+			let small = decoded.resize_exact(width, height, image::imageops::FilterType::Lanczos3).unsharpen(0.6, 1).rotate90();
+			let mut jpeg = Vec::new();
+			image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 100).encode_image(&small.to_rgb8())?;
+			device.write_image(context.position, &jpeg).await?;
 		} else {
 			device.clear_button_image(context.position).await?;
 		}
