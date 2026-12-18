@@ -89,6 +89,17 @@ pub async fn register_plugin(event: RegisterEvent, stream: WebSocketStream<TcpSt
 				}
 				sockets.insert(uuid.clone(), sender);
 			}
+			// Stream Dock pushes the action's settings to a property inspector as soon as it connects, and its
+			// plugins' inspectors wait for that message before showing anything. Standard inspectors ask with
+			// getSettings, so receiving the settings twice is harmless.
+			if let Ok(context) = <crate::shared::ActionContext as std::str::FromStr>::from_str(&uuid) {
+				tokio::spawn(async move {
+					let locks = crate::store::profiles::acquire_locks().await;
+					if let Ok(Some(instance)) = crate::store::profiles::get_instance(&context, &locks).await {
+						let _ = outbound::settings::did_receive_settings(instance, true).await;
+					}
+				});
+			}
 			tokio::spawn(async move {
 				let uuid = uuid;
 				write.for_each(|event| inbound::process_incoming_message_pi(event, &uuid)).await;
