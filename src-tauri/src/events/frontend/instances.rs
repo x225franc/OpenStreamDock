@@ -331,3 +331,13 @@ pub async fn key_moved(app: &AppHandle, context: Context, pressed: bool) -> Resu
 	window.emit("key_moved", KeyMovedEvent { context, pressed })?;
 	Ok(())
 }
+
+#[command]
+pub async fn set_instance_settings(context: ActionContext, settings: serde_json::Value) -> Result<(), Error> {
+	let mut locks = acquire_locks_mut().await;
+	if let Some(instance) = get_instance_mut(&context, &mut locks).await? {
+		instance.settings = settings;
+		save_profile_now(&context.device, &mut locks).await?;
+	}
+	Ok(())
+}

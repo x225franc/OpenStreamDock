@@ -121,6 +121,14 @@ def state_of(sd_action, images_dir, default_image):  # default_image may be a da
         if url: state["image"] = url
     return state
 
+# Actions implemented inside OpenStreamDock itself (plugin "opendeck"), keyed by their original Stream Dock UUID.
+BUILTIN = {
+    "com.hotspot.streamdock.page.previous": ("Previous Page", "previousPage", ["Keypad"]),
+    "com.hotspot.streamdock.page.next": ("Next Page", "nextPage", ["Keypad"]),
+    "com.hotspot.streamdock.page.change": ("Change Page", "changePage", ["Encoder"]),
+    "com.hotspot.streamdock.profile.rotate": ("Scene Shift", "switchProfile", ["Keypad", "Encoder"]),
+}
+
 def convert_action(a, controller, pm_actions):
     """Return (starterpack action name, settings) or None when there is no equivalent yet."""
     u, s = a.get("UUID", ""), a.get("Settings", {}) or {}
@@ -134,6 +142,7 @@ def convert_action(a, controller, pm_actions):
     if u == "com.hotspot.streamdock.system.volume": return ("com.amansprojects.starterpack.systemvolume", {})
     if u == "com.hotspot.streamdock.system.multimedia": return ("com.amansprojects.starterpack.multimedia", {})
     if u == "com.hotspot.streamdock.device.brightness": return ("com.amansprojects.starterpack.devicebrightness", {})
+    if u in BUILTIN: return (u, {})
     if u in pm_actions: return (u, s)  # action of another installed plugin (e.g. Krabs clock, CPU/GPU temperature)
     return None
 
@@ -158,7 +167,7 @@ def main():
             pm_actions[x["UUID"]] = x; plugin_of[x["UUID"]] = pdir
 
     # 1. Collect root profiles, deduplicate on (name + content).
-    seen, roots = set(), []
+    seen, roots, uuid_to_h = set(), [], {}
     for d in sorted(os.listdir(SRC)):
         p = os.path.join(SRC, d)
         if not os.path.isfile(os.path.join(p, "manifest.json")): continue
@@ -172,8 +181,9 @@ def main():
             except Exception: pass
         sig = json.dumps([{k: {x: y for x, y in v.items() if x != "ActionID"} for k, v in sorted(pg.get("Actions", {}).items())} for _, pg in pages], sort_keys=True)
         h = hashlib.md5((j.get("Name", "") + sig).encode()).hexdigest()
+        uuid_to_h[d[:-10] if d.endswith(".sdProfile") else d] = h
         if h in seen: continue
-        seen.add(h); roots.append((j.get("Name", "Profile"), pages, os.path.getmtime(os.path.join(p, "manifest.json"))))
+        seen.add(h); roots.append((j.get("Name", "Profile"), pages, os.path.getmtime(os.path.join(p, "manifest.json")), h))
     print(f"{len(roots)} distinct profiles for serial {args.serial}")
     out_dir0 = os.path.join(DST_ROOT, device)
     if args.clean and not args.dry_run and os.path.isdir(out_dir0):
@@ -184,8 +194,14 @@ def main():
             shutil.rmtree(fp) if os.path.isdir(fp) else os.remove(fp)
 
     stats = collections.Counter(); skipped = collections.Counter(); used_names = collections.Counter()
+    # Final profile id of every imported profile, so Scene Shift can point at it.
+    scene_of, names_seen = {}, collections.Counter()
+    for name, pages, _, h in sorted(roots, key=lambda r: r[0].lower()):
+        b = sanitize(name); names_seen[b] += 1
+        if names_seen[b] > 1: b = f"{b} {names_seen[b]}"
+        scene_of[h] = (b, len(pages))
     out_dir = os.path.join(DST_ROOT, device)
-    for name, pages, _ in sorted(roots, key=lambda r: r[0].lower()):
+    for name, pages, _, _h in sorted(roots, key=lambda r: r[0].lower()):
         base = sanitize(name); used_names[base] += 1
         if used_names[base] > 1: base = f"{base} {used_names[base]}"
         for idx, (pp, pj) in enumerate(pages, 1):
@@ -197,6 +213,28 @@ def main():
                 conv = convert_action(a, m[0], pm_actions)
                 if not conv: skipped[a.get("UUID", "?").replace("com.hotspot.streamdock.", "")] += 1; continue
                 uuid, settings = conv
+                if uuid in BUILTIN:
+                    bname, bicon, bctrl = BUILTIN[uuid]
+                    ctx = f"{device}.{pid}.{m[0]}.{m[1]}.0"
+                    path_icon = f"opendeck/streamdock/{bicon}.png"
+                    st = state_of(a, os.path.join(pp, "Images"), path_icon)
+                    bstate = {**state_of({}, "", path_icon), "image": path_icon}
+                    inst = {"action": {"name": bname, "uuid": uuid, "plugin": "opendeck", "tooltip": "", "icon": path_icon,
+                                       "disable_automatic_states": False, "visible_in_action_list": True, "supported_in_multi_actions": False,
+                                       "property_inspector": "", "controllers": bctrl, "encoder": None, "states": [bstate]},
+                            "context": ctx, "states": [st], "current_state": 0, "settings": {}, "children": None}
+                    if uuid.endswith("profile.rotate"):
+                        sid = str(a.get("Settings", {}).get("ProfileUUID", "") or "").replace(".sdProfile", "")
+                        if sid in ("", "NextScene", "PreviousScene"):
+                            inst["settings"] = {"profile": sid or "NextScene"}
+                        elif sid in uuid_to_h and uuid_to_h[sid] in scene_of:
+                            tb, tn = scene_of[uuid_to_h[sid]]
+                            page = max(1, int(a.get("Settings", {}).get("PageIndex", 1) or 1))
+                            inst["settings"] = {"profile": tb if tn == 1 else f"{tb}/Page {min(page, tn)}"}
+                        else:
+                            skipped["scene shift (target no longer exists)"] += 1; continue
+                    (keys if m[0] == "Keypad" else sliders)[m[1]] = inst; stats[uuid.split(".")[-1]] += 1
+                    continue
                 act = dict(pm_actions[uuid]); plug = plugin_of[uuid]
                 icon_kind = {"systemvolume": "volume", "devicebrightness": "brightness", "multimedia": "multimedia", "inputsimulation": "super" if "super" in a.get("UUID", "") else None}.get(uuid.split(".")[-1])
                 st = state_of(a, os.path.join(pp, "Images"), make_icon(icon_kind) if icon_kind else "actionDefaultImage")

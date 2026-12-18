@@ -151,6 +151,18 @@ pub async fn key_up(device: &str, key: u8) -> Result<(), anyhow::Error> {
 	let slot = get_slot_mut(&context, &mut locks).await?;
 	let Some(instance) = slot else { return Ok(()) };
 
+	if instance.action.uuid == crate::pages::SCENE_SHIFT {
+		let (device, profile, settings) = (context.device.clone(), context.profile.clone(), instance.settings.clone());
+		drop(locks);
+		return crate::pages::scene_shift(&device, &profile, &settings).await;
+	}
+	if crate::pages::is_page_action(&instance.action.uuid) {
+		let step = if instance.action.uuid == crate::pages::PREVIOUS { -1 } else { 1 };
+		let (device, profile) = (context.device.clone(), context.profile.clone());
+		drop(locks);
+		return crate::pages::navigate(&device, &profile, step).await;
+	}
+
 	if instance.action.uuid == "opendeck.toggleaction" {
 		let index = instance.current_state as usize;
 		let children = instance.children.as_ref().unwrap();

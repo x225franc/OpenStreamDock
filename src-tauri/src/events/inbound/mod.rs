@@ -1,5 +1,5 @@
 pub(crate) mod devices;
-mod misc;
+pub mod misc;
 mod property_inspector;
 mod settings;
 mod states;

@@ -5,6 +5,7 @@ mod application_watcher;
 mod device_sleep;
 mod elgato;
 mod mirabox;
+mod pages;
 mod encoder_layouts;
 mod events;
 mod plugins;
@@ -109,6 +110,7 @@ async fn main() {
 			frontend::capture::start_screen_capture,
 			frontend::capture::get_capture_image,
 			frontend::capture::finish_capture,
+			frontend::instances::set_instance_settings,
 			frontend::settings::open_log_directory,
 			frontend::settings::get_build_info,
 			frontend::settings::backup_config_directory,

@@ -499,5 +499,41 @@ pub static CATEGORIES: LazyLock<RwLock<HashMap<String, Category>>> = LazyLock::n
 			],
 		},
 	);
+	hashmap.insert(
+		"Stream Dock".to_owned(),
+		Category {
+			icon: None,
+			actions: vec![
+				serde_json::from_value(serde_json::json!({
+					"name": "Scene Shift", "icon": "opendeck/streamdock/switchProfile.png", "plugin": "opendeck",
+					"uuid": "com.hotspot.streamdock.profile.rotate", "tooltip": "Switch to another preconfigured scenario",
+					"controllers": [ "Keypad", "Encoder" ], "states": [ { "image": "opendeck/streamdock/switchProfile.png" } ],
+					"supported_in_multi_actions": true
+				}))
+				.unwrap(),
+				serde_json::from_value(serde_json::json!({
+					"name": "Previous Page", "icon": "opendeck/streamdock/previousPage.png", "plugin": "opendeck",
+					"uuid": "com.hotspot.streamdock.page.previous", "tooltip": "Go to the previous page",
+					"controllers": [ "Keypad" ], "states": [ { "image": "opendeck/streamdock/previousPage.png" } ],
+					"supported_in_multi_actions": false
+				}))
+				.unwrap(),
+				serde_json::from_value(serde_json::json!({
+					"name": "Next Page", "icon": "opendeck/streamdock/nextPage.png", "plugin": "opendeck",
+					"uuid": "com.hotspot.streamdock.page.next", "tooltip": "Go to the next page",
+					"controllers": [ "Keypad" ], "states": [ { "image": "opendeck/streamdock/nextPage.png" } ],
+					"supported_in_multi_actions": false
+				}))
+				.unwrap(),
+				serde_json::from_value(serde_json::json!({
+					"name": "Change Page", "icon": "opendeck/streamdock/changePage.png", "plugin": "opendeck",
+					"uuid": "com.hotspot.streamdock.page.change", "tooltip": "Rotate to change page",
+					"controllers": [ "Encoder" ], "states": [ { "image": "opendeck/streamdock/changePage.png" } ],
+					"supported_in_multi_actions": false
+				}))
+				.unwrap(),
+			],
+		},
+	);
 	RwLock::new(hashmap)
 });

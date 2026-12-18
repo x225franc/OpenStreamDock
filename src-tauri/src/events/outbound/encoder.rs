@@ -35,6 +35,13 @@ pub async fn dial_rotate(device: &str, index: u8, ticks: i16) -> Result<(), anyh
 	};
 	let Some(instance) = get_instance_mut(&context, &mut locks).await? else { return Ok(()) };
 
+	if instance.action.uuid == crate::pages::CHANGE {
+		let step = if ticks < 0 { -1 } else { 1 };
+		let profile = context.profile.clone();
+		drop(locks);
+		return crate::pages::navigate(device, &profile, step).await;
+	}
+
 	send_to_plugin(
 		&instance.action.plugin,
 		&DialRotateEvent {

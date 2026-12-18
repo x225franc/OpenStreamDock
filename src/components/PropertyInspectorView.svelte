@@ -8,6 +8,7 @@
 	import { inspectedInstance } from "$lib/propertyInspector";
 
 	import IconHeader from "./IconHeader.svelte";
+	import SceneShiftSettings from "./SceneShiftSettings.svelte";
 	import InstanceEditor from "./InstanceEditor.svelte";
 	import { invoke } from "@tauri-apps/api/core";
 	import { listen } from "@tauri-apps/api/event";
@@ -205,6 +206,9 @@
 	{#if inspected}
 		<div class="px-4 pt-2 text-sm text-neutral-300 border-b border-neutral-700">{inspected.action.name}</div>
 		<IconHeader bind:instance={inspected} onOpenEditor={() => (showIconEditor = true)} />
+		{#if inspected.action.uuid == "com.hotspot.streamdock.profile.rotate"}
+			<SceneShiftSettings bind:instance={inspected} device={device.id} />
+		{/if}
 		{#if showIconEditor}
 			<InstanceEditor bind:instance={inspected} bind:showEditor={showIconEditor} />
 		{/if}
