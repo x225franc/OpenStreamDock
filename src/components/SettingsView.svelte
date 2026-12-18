@@ -249,6 +249,16 @@
 					</div>
 				</div>
 
+				{#if deviceId.startsWith("mb-")}
+					<div class="flex flex-col bg-neutral-900 border border-neutral-700 rounded-xl divide-y divide-neutral-800">
+						<div class="px-4 py-2 text-xs font-semibold tracking-wide uppercase text-neutral-500">Diagnostics</div>
+						<div class="flex items-center justify-between px-4 py-3">
+							<div class="flex flex-col"><span>Key image test</span><span class="text-xs text-neutral-500">Draws a test pattern on the 6 keys, each at a different size (60, 64, 72, 80, 85, 96). Change the page to restore your icons.</span></div>
+							<button class="px-3 py-1.5 text-sm text-neutral-200 bg-neutral-700 border border-neutral-600 rounded-lg hover:bg-neutral-600" on:click={() => invoke("key_image_test", { id: deviceId })}>Run</button>
+						</div>
+					</div>
+				{/if}
+
 				<div class="flex flex-col bg-neutral-900 border border-red-900/60 rounded-xl divide-y divide-neutral-800">
 					<div class="px-4 py-2 text-xs font-semibold tracking-wide uppercase text-red-400/80">Reset</div>
 					<div class="flex items-center justify-between px-4 py-3">

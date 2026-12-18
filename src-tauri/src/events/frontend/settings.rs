@@ -188,3 +188,12 @@ pub async fn set_boot_logo(id: String, image: String) -> Result<(), Error> {
 	crate::mirabox::set_boot_logo(&id, &image).await?;
 	Ok(())
 }
+
+#[command]
+pub async fn key_image_test(id: String) -> Result<(), Error> {
+	if !crate::mirabox::owns(&id) {
+		return Err(anyhow::anyhow!("not a Mirabox device").into());
+	}
+	crate::mirabox::key_image_test(&id).await?;
+	Ok(())
+}

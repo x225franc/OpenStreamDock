@@ -8,7 +8,9 @@ use tokio::fs::remove_dir_all;
 
 #[command]
 pub async fn create_instance(app: AppHandle, mut action: Action, context: Context) -> Result<Option<ActionInstance>, Error> {
-	if !action.controllers.contains(&context.controller) {
+	// Stream Deck manifests without a Controllers list (e.g. older plugins) are key-only actions.
+	let supports_controller = if action.controllers.is_empty() { context.controller == "Keypad" } else { action.controllers.contains(&context.controller) };
+	if !supports_controller {
 		return Ok(None);
 	}
 

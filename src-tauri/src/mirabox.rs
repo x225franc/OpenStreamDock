@@ -282,3 +282,34 @@ pub async fn set_boot_logo(id: &str, image: &str) -> Result<(), anyhow::Error> {
 	device.write_extended_data(&mut finish).await?;
 	Ok(())
 }
+
+/// Diagnostic: draws a frame-and-diagonals pattern on each LCD key, every key at a different size, so a photo shows which size fits.
+pub async fn key_image_test(id: &str) -> Result<(), anyhow::Error> {
+	use image::{DynamicImage, Rgb, RgbImage};
+
+	let device = DEVICES.read().await.get(id).cloned().ok_or_else(|| anyhow::anyhow!("device {id} is not connected"))?;
+	const SIZES: [u32; 6] = [60, 64, 72, 80, 85, 96];
+	for (key, size) in SIZES.into_iter().enumerate() {
+		let mut picture = RgbImage::from_pixel(size, size, Rgb([0, 0, 0]));
+		for i in 0..size {
+			for t in 0..2 {
+				for (x, y) in [(i, t), (i, size - 1 - t), (t, i), (size - 1 - t, i)] {
+					picture.put_pixel(x, y, Rgb([255, 255, 255]));
+				}
+			}
+			picture.put_pixel(i, i, Rgb([0, 255, 0]));
+			picture.put_pixel(size - 1 - i, i, Rgb([0, 255, 0]));
+		}
+		// Red marker top-left (before rotation), blue marker bottom-right: tells orientation.
+		for y in 4..14 {
+			for x in 4..14 {
+				picture.put_pixel(x, y, Rgb([255, 0, 0]));
+				picture.put_pixel(size - 1 - x, size - 1 - y, Rgb([0, 120, 255]));
+			}
+		}
+		let format = ImageFormat { size: (size as usize, size as usize), ..IMAGE_FORMAT };
+		device.set_button_image(key as u8, format, DynamicImage::ImageRgb8(picture)).await?;
+	}
+	device.flush().await?;
+	Ok(())
+}
