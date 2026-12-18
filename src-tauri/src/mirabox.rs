@@ -115,14 +115,39 @@ pub async fn clear_screen(id: &str) -> Result<(), anyhow::Error> {
 	Ok(())
 }
 
+/// Brightness commands waiting to be sent, per device: (generation, last value applied to the panel).
+static BRIGHTNESS: LazyLock<RwLock<HashMap<String, (u64, Option<u8>)>>> = LazyLock::new(|| RwLock::new(HashMap::new()));
+
+/// Dragging the settings slider fires a command per pixel, and the panel flickers on each one. Only the value the slider
+/// rests on is sent (after a short pause), and a value the panel already shows is not sent again.
 pub async fn set_brightness(id: &str, brightness: u8) {
-	if let Some(device) = DEVICES.read().await.get(id).cloned() {
-		log::debug!("Mirabox: brightness {brightness}%");
-		if let Err(error) = device.set_brightness(brightness.clamp(0, 100)).await {
-			log::warn!("Mirabox: failed to set the brightness: {error}");
+	let generation = {
+		let mut pending = BRIGHTNESS.write().await;
+		let entry = pending.entry(id.to_owned()).or_insert((0, None));
+		entry.0 += 1;
+		entry.0
+	};
+	let id = id.to_owned();
+	tokio::spawn(async move {
+		tokio::time::sleep(Duration::from_millis(250)).await;
+		{
+			let pending = BRIGHTNESS.read().await;
+			match pending.get(&id) {
+				Some((current, applied)) if *current == generation && *applied != Some(brightness) => {}
+				_ => return,
+			}
 		}
-		let _ = device.flush().await;
-	}
+		let Some(device) = DEVICES.read().await.get(&id).cloned() else { return };
+		log::debug!("Mirabox: brightness {brightness}%");
+		match device.set_brightness(brightness.clamp(0, 100)).await {
+			Ok(()) => {
+				if let Some(entry) = BRIGHTNESS.write().await.get_mut(&id) {
+					entry.1 = Some(brightness);
+				}
+			}
+			Err(error) => log::warn!("Mirabox: failed to set the brightness: {error}"),
+		}
+	});
 }
 
 pub async fn reset_devices() {
