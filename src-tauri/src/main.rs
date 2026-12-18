@@ -4,6 +4,7 @@
 mod application_watcher;
 mod device_sleep;
 mod elgato;
+mod mirabox;
 mod encoder_layouts;
 mod events;
 mod plugins;
@@ -20,7 +21,6 @@ use events::frontend;
 use shared::PRODUCT_NAME;
 
 use std::sync::OnceLock;
-use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
 use tauri::{
@@ -32,7 +32,6 @@ use tauri_plugin_log::{Target, TargetKind};
 
 static APP_HANDLE: OnceLock<AppHandle> = OnceLock::new();
 // Setup can return before the Aptabase plugin is registered, and flushing an unregistered client panics on exit.
-static APTABASE_REGISTERED: AtomicBool = AtomicBool::new(false);
 const SAVE_PROBE: Duration = Duration::from_secs(30);
 
 fn show_window(app: &AppHandle) -> Result<(), tauri::Error> {
@@ -162,9 +161,6 @@ async fn main() {
 								r#"Thanks for installing {PRODUCT_NAME}!
 If you have any issues, please reach out on any of the support channels listed on GitHub (and make sure to star the project while you're there!).
 
-Some minimal statistics (such as operating system and plugins installed) will be collected from the next time the app starts.
-If you do not wish to support development in this way, please disable statistics in the settings.
-
 Enjoy!"#,
 							))
 							.title(format!("{PRODUCT_NAME} has successfully been installed"))
@@ -190,21 +186,10 @@ If you have already donated, thank you so much for your support!"#,
 				_ => {}
 			}
 
-			use tauri_plugin_aptabase::{Builder, EventTracker, InitOptions};
-			app.handle().plugin(
-				Builder::new(if settings.value.statistics { "A-SH-3841489320" } else { "" })
-					.with_options(InitOptions {
-						host: Some("https://aptabase.amankhanna.me".to_owned()),
-						flush_interval: None,
-					})
-					.build(),
-			)?;
-			APTABASE_REGISTERED.store(true, std::sync::atomic::Ordering::Relaxed);
-			let _ = app.track_event("app_started", None);
-
 			tokio::spawn(async {
 				loop {
 					elgato::initialise_devices().await;
+					mirabox::initialise_devices().await;
 					tokio::time::sleep(std::time::Duration::from_secs(10)).await;
 				}
 			});
@@ -400,7 +385,7 @@ If you have already donated, thank you so much for your support!"#,
 		Err(error) => panic!("failed to build Tauri application: {}", error),
 	};
 
-	app.run(|app, event| {
+	app.run(|_app, event| {
 		if let tauri::RunEvent::Exit = event {
 			futures::executor::block_on(tokio::task::unconstrained(async {
 				let device_ids = shared::DEVICES.iter().filter(|entry| !entry.id.starts_with("sd-")).map(|entry| entry.id.clone()).collect::<Vec<_>>();
@@ -422,10 +407,7 @@ If you have already donated, thank you so much for your support!"#,
 			}
 
 			tokio::spawn(elgato::reset_devices());
-			if APTABASE_REGISTERED.load(std::sync::atomic::Ordering::Relaxed) {
-				use tauri_plugin_aptabase::EventTracker;
-				app.flush_events_blocking();
-			}
+			tokio::spawn(mirabox::reset_devices());
 		}
 	});
 }

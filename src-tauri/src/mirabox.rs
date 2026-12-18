@@ -1,0 +1,216 @@
+//! Native support for Mirabox / Ajazz "Stream Dock" devices (N3 family) through `mirajazz`.
+//!
+//! Input codes of the N3E were captured on real hardware:
+//! - LCD keys 1..=6 => 0x01..=0x06, bottom buttons => 0x25, 0x30, 0x31
+//! - big knob: press 0x35, twist 0x50 (left) / 0x51 (right)
+//! - small left knob: press 0x33, twist 0x90 / 0x91
+//! - small right knob: press 0x34, twist 0x60 / 0x61
+
+use crate::events::inbound;
+
+use std::collections::HashMap;
+use std::sync::LazyLock;
+use std::time::Duration;
+
+use base64::Engine as _;
+use mirajazz::{
+	device::{Device, DeviceQuery, list_devices},
+	error::MirajazzError,
+	state::DeviceStateUpdate,
+	types::{DeviceInput, ImageFormat, ImageMirroring, ImageMode, ImageRotation},
+};
+use tokio::sync::RwLock;
+
+const QUERIES: &[DeviceQuery] = &[DeviceQuery::new(65440, 1, 0x6603, 0x1003)];
+const KEYS: usize = 9;
+const LCD_KEYS: u8 = 6;
+const ENCODERS: usize = 3;
+
+static DEVICES: LazyLock<RwLock<HashMap<String, std::sync::Arc<Device>>>> = LazyLock::new(|| RwLock::new(HashMap::new()));
+
+const IMAGE_FORMAT: ImageFormat = ImageFormat {
+	mode: ImageMode::JPEG,
+	size: (60, 60),
+	rotation: ImageRotation::Rot90,
+	mirror: ImageMirroring::None,
+};
+
+/// Whether a device id belongs to this backend.
+pub fn owns(id: &str) -> bool {
+	id.starts_with("mb-")
+}
+
+fn process_input(code: u8, state: u8) -> Result<DeviceInput, MirajazzError> {
+	let pressed = state != 0;
+	let button = |index: usize| {
+		let mut v = vec![false; KEYS];
+		v[index] = pressed;
+		Ok(DeviceInput::ButtonStateChange(v))
+	};
+	let encoder = |index: usize| {
+		let mut v = vec![false; ENCODERS];
+		v[index] = pressed;
+		Ok(DeviceInput::EncoderStateChange(v))
+	};
+	let twist = |index: usize, ticks: i8| {
+		let mut v = vec![0i8; ENCODERS];
+		v[index] = ticks;
+		Ok(DeviceInput::EncoderTwist(v))
+	};
+	match code {
+		0x01..=0x06 => button(code as usize - 1),
+		0x25 => button(6),
+		0x30 => button(7),
+		0x31 => button(8),
+		// Encoder 0: big knob, 1: small left knob, 2: small right knob.
+		0x35 => encoder(0),
+		0x33 => encoder(1),
+		0x34 => encoder(2),
+		0x50 => twist(0, -1),
+		0x51 => twist(0, 1),
+		0x90 => twist(1, -1),
+		0x91 => twist(1, 1),
+		0x60 => twist(2, -1),
+		0x61 => twist(2, 1),
+		_ => Ok(DeviceInput::NoData),
+	}
+}
+
+pub async fn update_image(context: &crate::shared::Context, image: Option<&str>) -> Result<(), anyhow::Error> {
+	let Some(device) = DEVICES.read().await.get(&context.device).cloned() else { return Ok(()) };
+	if context.controller != "Keypad" || context.position >= LCD_KEYS {
+		return Ok(());
+	}
+	if let Some(image) = image {
+		let data = image.split_once(',').unwrap().1;
+		let bytes = base64::engine::general_purpose::STANDARD.decode(data)?;
+		device.set_button_image(context.position, IMAGE_FORMAT, image::load_from_memory(&bytes)?).await?;
+	} else {
+		device.clear_button_image(context.position).await?;
+	}
+	device.flush().await?;
+	Ok(())
+}
+
+pub async fn clear_screen(id: &str) -> Result<(), anyhow::Error> {
+	if let Some(device) = DEVICES.read().await.get(id).cloned() {
+		device.clear_all_button_images().await?;
+		device.flush().await?;
+	}
+	Ok(())
+}
+
+pub async fn set_brightness(id: &str, brightness: u8) {
+	if let Some(device) = DEVICES.read().await.get(id).cloned() {
+		let _ = device.set_brightness(brightness.clamp(0, 100)).await;
+		let _ = device.flush().await;
+	}
+}
+
+pub async fn reset_devices() {
+	let devices: Vec<_> = DEVICES.read().await.values().cloned().collect();
+	for device in devices {
+		let _ = device.reset().await;
+		let _ = device.flush().await;
+	}
+}
+
+async fn run(device: std::sync::Arc<Device>, device_id: String) {
+	let serial = device_id.trim_start_matches("mb-");
+	let serial_suffix = serial[serial.len().saturating_sub(4)..].to_owned();
+	DEVICES.write().await.insert(device_id.clone(), device.clone());
+	let _ = clear_screen(&device_id).await;
+
+	let registered = inbound::devices::register_device(
+		"",
+		inbound::PayloadEvent {
+			payload: crate::shared::DeviceInfo {
+				id: device_id.clone(),
+				plugin: String::new(),
+				name: format!("N3 E _{}", &serial_suffix),
+				rows: 3,
+				columns: 3,
+				encoders: ENCODERS as u8,
+				touchpoints: 0,
+				infobars: 0,
+				r#type: 0,
+			},
+		},
+	)
+	.await;
+	if let Err(error) = registered {
+		log::warn!("Failed to register Mirabox device: {error}");
+		DEVICES.write().await.remove(&device_id);
+		return;
+	}
+
+	let keepalive = {
+		let device = device.clone();
+		tokio::spawn(async move {
+			loop {
+				tokio::time::sleep(Duration::from_secs(10)).await;
+				if device.keep_alive().await.is_err() {
+					break;
+				}
+			}
+		})
+	};
+
+	let press = |position| inbound::PayloadEvent {
+		payload: inbound::devices::PressPayload { device: device_id.clone(), position },
+	};
+	let ticks = |position, ticks: i8| inbound::PayloadEvent {
+		payload: inbound::devices::TicksPayload {
+			device: device_id.clone(),
+			position,
+			ticks: ticks.into(),
+		},
+	};
+
+	let reader = device.get_reader(process_input);
+	loop {
+		let updates = match reader.read(Some(Duration::from_millis(250))).await {
+			Ok(updates) => updates,
+			Err(_) => break,
+		};
+		for update in updates {
+			if let Err(error) = match update {
+				DeviceStateUpdate::ButtonDown(key) => inbound::devices::key_down(press(key)).await,
+				DeviceStateUpdate::ButtonUp(key) => inbound::devices::key_up(press(key)).await,
+				DeviceStateUpdate::EncoderDown(dial) => inbound::devices::encoder_down(press(dial)).await,
+				DeviceStateUpdate::EncoderUp(dial) => inbound::devices::encoder_up(press(dial)).await,
+				DeviceStateUpdate::EncoderTwist(dial, t) => inbound::devices::encoder_change(ticks(dial, t)).await,
+			} {
+				log::warn!("Failed to process Mirabox event {update:?}: {error}");
+			}
+		}
+	}
+
+	keepalive.abort();
+	DEVICES.write().await.remove(&device_id);
+	let _ = inbound::devices::deregister_device("", inbound::PayloadEvent { payload: device_id }).await;
+}
+
+/// Attempt to initialise all connected Mirabox devices.
+pub async fn initialise_devices() {
+	let found = match list_devices(QUERIES).await {
+		Ok(found) => found,
+		Err(error) => {
+			log::warn!("Failed to enumerate Mirabox devices: {error:?}");
+			return;
+		}
+	};
+	for info in found {
+		let Some(serial) = info.serial_number.clone() else { continue };
+		let device_id = format!("mb-{serial}");
+		if DEVICES.read().await.contains_key(&device_id) {
+			continue;
+		}
+		match Device::connect(&info, 3, KEYS, ENCODERS).await {
+			Ok(device) => {
+				tokio::spawn(run(std::sync::Arc::new(device), device_id));
+			}
+			Err(error) => log::warn!("Failed to connect to Mirabox device: {error:?}"),
+		}
+	}
+}

@@ -32,8 +32,15 @@
 		{
 			"Icon": "icons/runCommand",
 			"Name": "Run Command",
-			"States": [{ "Image": "actionDefaultImage" }],
-			"Controllers": ["Keypad", "Encoder"],
+			"States": [
+				{
+					"Image": "actionDefaultImage"
+				}
+			],
+			"Controllers": [
+				"Keypad",
+				"Encoder"
+			],
 			"SupportedInMultiActions": true,
 			"Tooltip": "Run a command",
 			"UUID": "com.amansprojects.starterpack.runcommand",
@@ -42,8 +49,15 @@
 		{
 			"Icon": "icons/openUrl",
 			"Name": "Open URL",
-			"States": [{ "Image": "actionDefaultImage" }],
-			"Controllers": ["Keypad", "Encoder"],
+			"States": [
+				{
+					"Image": "actionDefaultImage"
+				}
+			],
+			"Controllers": [
+				"Keypad",
+				"Encoder"
+			],
 			"SupportedInMultiActions": true,
 			"Tooltip": "Open a URL",
 			"UUID": "com.amansprojects.starterpack.openurl",
@@ -52,8 +66,15 @@
 		{
 			"Icon": "icons/inputSimulation",
 			"Name": "Simulate Input",
-			"States": [{ "Image": "actionDefaultImage" }],
-			"Controllers": ["Keypad", "Encoder"],
+			"States": [
+				{
+					"Image": "actionDefaultImage"
+				}
+			],
+			"Controllers": [
+				"Keypad",
+				"Encoder"
+			],
 			"SupportedInMultiActions": true,
 			"Tooltip": "Simulate mouse or keyboard input",
 			"UUID": "com.amansprojects.starterpack.inputsimulation",
@@ -62,8 +83,15 @@
 		{
 			"Icon": "icons/switchProfile",
 			"Name": "Switch Profile",
-			"States": [{ "Image": "actionDefaultImage" }],
-			"Controllers": ["Keypad", "Encoder"],
+			"States": [
+				{
+					"Image": "actionDefaultImage"
+				}
+			],
+			"Controllers": [
+				"Keypad",
+				"Encoder"
+			],
 			"SupportedInMultiActions": true,
 			"Tooltip": "Switch the selected profile",
 			"UUID": "com.amansprojects.starterpack.switchprofile",
@@ -72,12 +100,51 @@
 		{
 			"Icon": "icons/deviceBrightness",
 			"Name": "Device Brightness",
-			"States": [{ "Image": "actionDefaultImage" }],
-			"Controllers": ["Keypad", "Encoder"],
+			"States": [
+				{
+					"Image": "actionDefaultImage"
+				}
+			],
+			"Controllers": [
+				"Keypad",
+				"Encoder"
+			],
 			"SupportedInMultiActions": true,
 			"Tooltip": "Change the device brightness",
 			"UUID": "com.amansprojects.starterpack.devicebrightness",
 			"PropertyInspectorPath": "propertyInspector/deviceBrightness.html"
+		},
+		{
+			"Icon": "icons/deviceBrightness",
+			"Name": "System Volume",
+			"States": [
+				{
+					"Image": "actionDefaultImage"
+				}
+			],
+			"Controllers": [
+				"Keypad",
+				"Encoder"
+			],
+			"SupportedInMultiActions": true,
+			"Tooltip": "Rotate to change the volume, press to mute",
+			"UUID": "com.amansprojects.starterpack.systemvolume"
+		},
+		{
+			"Icon": "icons/deviceBrightness",
+			"Name": "Multimedia",
+			"States": [
+				{
+					"Image": "actionDefaultImage"
+				}
+			],
+			"Controllers": [
+				"Keypad",
+				"Encoder"
+			],
+			"SupportedInMultiActions": true,
+			"Tooltip": "Press for play/pause, rotate for previous/next track",
+			"UUID": "com.amansprojects.starterpack.multimedia"
 		}
 	]
 }

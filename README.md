@@ -1,3 +1,17 @@
+# OpenStreamDock
+
+> A fork of [OpenDeck](https://github.com/nekename/OpenDeck) that aims to be a lightweight, fully local, open-source replacement for the Mirabox/HotSpot **Stream Dock** desktop software.
+> It keeps OpenDeck's plugin ecosystem (Stream Deck SDK / OpenAction) and adds:
+>
+> - native **Mirabox N3E** support (keys, bottom buttons and the three knobs) through [mirajazz](https://github.com/4ndv/mirajazz)
+> - a Stream Dock–style interface (profile list, device picker, page selector, fixed device layout)
+> - system volume and media actions for knobs, and a one-shot **profile importer** (`tools/import_streamdock.py`, read-only on your existing Stream Dock data)
+> - no telemetry or analytics of any kind
+>
+> This project is not affiliated with or endorsed by Mirabox/HotSpot or by the OpenDeck authors. It is licensed under GPL-3.0-or-later, like OpenDeck.
+
+---
+
 # OpenDeck
 
 Linux software for your Elgato Stream Deck

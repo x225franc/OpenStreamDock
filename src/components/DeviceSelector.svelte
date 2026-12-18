@@ -53,6 +53,7 @@
 	let buildInfo: string;
 	(async () => (buildInfo = await invoke("get_build_info")))();
 	const window = getCurrentWindow();
+	let sizedOnce = false;
 
 	$: {
 		if (devices[value]) {
@@ -61,10 +62,15 @@
 			const idealWidth = effectiveCols * 132 + 416;
 			const idealHeight = effectiveRows * 132 + 384 + (buildInfo?.split("</summary>")[0]?.includes("darwin") ? 28 : 0);
 			(async () => {
-				const width = Math.min(idealWidth, screen.availWidth);
-				const height = Math.min(idealHeight, screen.availHeight);
-				await window.setMinSize(new LogicalSize(width, height));
-				await window.setSize(new LogicalSize(width, height));
+				// Default window size matches Stream Dock (1201x801); larger devices may need more room. No hard minimum is imposed.
+				const exact = value.startsWith("mb-"); // Mirabox devices use exactly the Stream Dock size.
+				const width = exact ? 1201 : Math.min(Math.max(idealWidth, 1201), screen.availWidth);
+				const height = exact ? 801 : Math.min(Math.max(idealHeight, 801), screen.availHeight);
+				await window.setMinSize(exact ? new LogicalSize(1201, 801) : new LogicalSize(800, 600));
+				if (!sizedOnce) {
+					sizedOnce = true;
+					await window.setSize(new LogicalSize(width, height));
+				}
 			})();
 		}
 	}

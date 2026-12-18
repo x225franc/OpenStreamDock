@@ -28,6 +28,9 @@ fn extract_average_colour(img: &image::DynamicImage) -> (u8, u8, u8) {
 }
 
 pub async fn update_image(context: &crate::shared::Context, image: Option<&str>) -> Result<(), anyhow::Error> {
+	if crate::mirabox::owns(&context.device) {
+		return crate::mirabox::update_image(context, image).await;
+	}
 	if let Some(device) = ELGATO_DEVICES.read().await.get(&context.device) {
 		let kind = device.kind();
 		if !kind.is_visual() {
@@ -100,6 +103,9 @@ async fn clear_all_touchpoints(device: &AsyncStreamDeck) {
 }
 
 pub async fn clear_screen(id: &str) -> Result<(), anyhow::Error> {
+	if crate::mirabox::owns(id) {
+		return crate::mirabox::clear_screen(id).await;
+	}
 	if let Some(device) = ELGATO_DEVICES.read().await.get(id) {
 		device.clear_all_button_images().await?;
 		if let Some(lcd_format) = device.kind().lcd_image_format() {
@@ -117,6 +123,9 @@ pub async fn clear_screen(id: &str) -> Result<(), anyhow::Error> {
 }
 
 pub async fn set_brightness(id: &str, brightness: u8) {
+	if crate::mirabox::owns(id) {
+		return crate::mirabox::set_brightness(id, brightness).await;
+	}
 	if let Some(device) = ELGATO_DEVICES.read().await.get(id) {
 		let _ = device.set_brightness(brightness.clamp(0, 100)).await;
 		let _ = device.flush().await;

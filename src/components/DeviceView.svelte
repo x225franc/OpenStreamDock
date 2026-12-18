@@ -99,6 +99,10 @@
 		}
 	}
 
+	// Mirabox layout: shrink to fit the available area (natural size is about 600x420).
+	// Fixed size, like Stream Dock: the layout never rescales with the window.
+	const mbZoom = 0.75;
+
 	$: overflowsX = Math.max(device.columns, device.encoders, device.touchpoints) > 8;
 	$: overflowsY = device.rows + Math.min(device.encoders, 1) + Math.min(device.touchpoints, 1) > 4;
 
@@ -184,11 +188,62 @@
 </script>
 
 {#key device}
+	{#if device.id.startsWith("mb-") && !$inspectedParentAction && selectedDevice == device.id}
+		<!-- Mirabox N3E, laid out like the real device: 3x3 grid (2 rows of LCD keys + a row of round buttons) on the left,
+		     big knob centred between the first two rows, two small knobs level with the last row, symmetric around the big knob. -->
+		<div class="grow min-h-[400px] min-w-[713px] flex items-center justify-center" role="grid" tabindex="-1" aria-label={device.name} on:click={() => inspectedInstance.set(null)} on:keyup={() => inspectedInstance.set(null)}>
+			<div class="relative shrink-0" style={`width: 764px; height: 396px; zoom: ${mbZoom};`}>
+				<div class="absolute left-0 top-0 flex flex-col" role="rowgroup">
+					{#each [0, 1, 2] as r}
+						<div class="flex flex-row" role="row">
+							{#each [0, 1, 2] as c}
+								<Key
+									context={{ device: device.id, profile: profile.id, controller: "Keypad", position: r * 3 + c }}
+									bind:inslot={profile.keys[r * 3 + c]}
+									on:dragover={handleDragOver}
+									on:drop={(event) => handleDrop(event, "Keypad", r * 3 + c)}
+									on:dragstart={(event) => handleDragStart(event, "Keypad", r * 3 + c)}
+									{handlePaste}
+									round={r == 2}
+									label="{$t('device_view.key')} {r * 3 + c + 1}"
+								/>
+							{/each}
+						</div>
+					{/each}
+				</div>
+				<div class="absolute flex items-center justify-center" style="left: 481px; top: 10px; width: 245px; height: 245px;" role="row">
+					<Key
+						context={{ device: device.id, profile: profile.id, controller: "Encoder", position: 0 }}
+						bind:inslot={profile.sliders[0]}
+						on:dragover={handleDragOver}
+						on:drop={(event) => handleDrop(event, "Encoder", 0)}
+						on:dragstart={(event) => handleDragStart(event, "Encoder", 0)}
+						{handlePaste}
+						scale={1.86}
+						label="{$t('device_view.encoder')} 1"
+					/>
+				</div>
+				{#each [[1, 444], [2, 632]] as [i, left]}
+					<div class="absolute" style={`left: ${left}px; top: 256px;`} role="row">
+						<Key
+							context={{ device: device.id, profile: profile.id, controller: "Encoder", position: i }}
+							bind:inslot={profile.sliders[i]}
+							on:dragover={handleDragOver}
+							on:drop={(event) => handleDrop(event, "Encoder", i)}
+							on:dragstart={(event) => handleDragStart(event, "Encoder", i)}
+							{handlePaste}
+							label="{$t('device_view.encoder')} {i + 1}"
+						/>
+					</div>
+				{/each}
+			</div>
+		</div>
+	{/if}
 	<span id="grid-description" class="sr-only">{$t("device_view.grid_description")}</span>
 	<div
 		class="flex flex-col justify-center grow px-16 py-6 overflow-auto"
 		class:items-center={device.columns <= 9}
-		class:hidden={$inspectedParentAction || selectedDevice != device.id}
+		class:hidden={$inspectedParentAction || selectedDevice != device.id || device.id.startsWith('mb-')}
 		class:device-fade-x={overflowsX && !overflowsY}
 		class:device-fade-y={overflowsY && !overflowsX}
 		class:device-fade-xy={overflowsX && overflowsY}

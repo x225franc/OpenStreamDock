@@ -35,6 +35,10 @@
 	getProfiles(device);
 
 	export let profile: Profile;
+	export async function refresh() {
+		await getProfiles(device);
+	}
+	export let sidebar: boolean = false;
 	let switchSeq = 0;
 	export async function setProfile(id: string) {
 		if (!device || !id) return;
@@ -155,6 +159,31 @@
 		}
 	}
 
+	// Sidebar: one entry per profile; profiles made only of "Page N" sub-profiles collapse into a single entry.
+	const PAGE_ID = /^(.*)\/Page (\d+)$/;
+	$: sidebarEntries = (() => {
+		const entries: { label: string; target: string; active: boolean; ids: string[] }[] = [];
+		for (const [folder, ids] of Object.entries(folders)) {
+			if (folder && ids.length && ids.every((i) => PAGE_ID.test(i))) {
+				const sorted = [...ids].sort((a, b) => parseInt(PAGE_ID.exec(a)![2]) - parseInt(PAGE_ID.exec(b)![2]));
+				entries.push({ label: folder, target: sorted[0], active: !!value && ids.includes(value), ids });
+			} else {
+				for (const id of ids) entries.push({ label: folder ? id : id, target: id, active: id == value, ids: [id] });
+			}
+		}
+		return entries.sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
+	})();
+
+	async function deleteCurrentEntry() {
+		const entry = sidebarEntries.find((e) => e.active);
+		if (!entry || sidebarEntries.length < 2) return;
+		const next = sidebarEntries.find((e) => !e.active)!.target;
+		value = next;
+		await new Promise((r) => setTimeout(r, 150));
+		for (const id of entry.ids) await deleteProfile(id);
+		await getProfiles(device);
+	}
+
 	let showPopup: boolean = false;
 	let nameInput: HTMLInputElement;
 
@@ -193,6 +222,30 @@
 	}
 </script>
 
+{#if sidebar}
+	<div class="flex flex-col h-full min-h-0">
+		<div class="grow overflow-y-auto py-1" role="radiogroup" aria-label={$t("profile_manager.label")}>
+			{#each sidebarEntries as entry (entry.label)}
+				<button
+					class="flex flex-row items-center w-full px-3 py-2.5 space-x-2 text-left text-sm hover:bg-neutral-800 transition-colors"
+					class:text-white={entry.active}
+					class:text-neutral-300={!entry.active}
+					role="radio"
+					aria-checked={entry.active}
+					on:click={() => (value = entry.target)}
+				>
+					<span class="inline-block w-3 h-3 shrink-0 rounded-full border border-neutral-400" class:bg-red-500={entry.active} class:border-red-500={entry.active}></span>
+					<span class="truncate">{entry.label}</span>
+				</button>
+			{/each}
+		</div>
+		<div class="flex flex-row items-center justify-between px-3 py-2 text-xl text-neutral-400 border-t border-neutral-800!">
+			<button on:click={() => (showPopup = true)} title={$t("profile_manager.create")} aria-label={$t("profile_manager.create")}>＋</button>
+			<button on:click={deleteCurrentEntry} title={$t("profile_manager.delete")} aria-label={$t("profile_manager.delete")}>－</button>
+			<button on:click={() => (showPopup = true)} title={$t("profile_manager.edit")} aria-label={$t("profile_manager.edit")}><Pencil size="20" /></button>
+		</div>
+	</div>
+{:else}
 <div class="select-profile-wrapper">
 	<span bind:this={measure} class="invisible fixed whitespace-pre pointer-events-none" aria-hidden="true"></span>
 	<select bind:value style:width="{selectWidth}px" aria-label={$t("profile_manager.label")}>
@@ -212,6 +265,7 @@
 		<option value="opendeck_edit_profiles">{$t("profile_manager.edit")}</option>
 	</select>
 </div>
+{/if}
 
 <svelte:window
 	on:keydown={(event) => {

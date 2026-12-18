@@ -122,9 +122,6 @@ pub async fn install_plugin(app: AppHandle, url: Option<String>, file: Option<St
 	// instances, so tell it about them, as reloading a plugin does.
 	send_will_appear(&id).await;
 
-	use tauri_plugin_aptabase::EventTracker;
-	let _ = app.track_event("plugin_installed", Some(serde_json::json!({ "id": id.strip_suffix(".sdPlugin").unwrap_or(&id) })));
-
 	Ok(())
 }
 

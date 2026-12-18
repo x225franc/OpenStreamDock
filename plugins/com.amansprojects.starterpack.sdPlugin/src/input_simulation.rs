@@ -12,7 +12,7 @@ use tokio::sync::Mutex;
 
 static ENIGO: LazyLock<Mutex<Option<Enigo>>> = LazyLock::new(|| Mutex::new(Option::None));
 
-async fn execute_input(value: Option<String>) -> Result<(), anyhow::Error> {
+pub(crate) async fn execute_input(value: Option<String>) -> Result<(), anyhow::Error> {
 	let Some(value) = value else {
 		return Ok(());
 	};
