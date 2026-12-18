@@ -111,6 +111,7 @@ async fn main() {
 			frontend::capture::get_capture_image,
 			frontend::capture::finish_capture,
 			frontend::instances::set_instance_settings,
+			frontend::profiles::replace_profile,
 			frontend::settings::open_log_directory,
 			frontend::settings::get_build_info,
 			frontend::settings::backup_config_directory,

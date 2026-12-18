@@ -203,6 +203,9 @@
 	>
 		✕
 	</button>
+	{#if !inspected}
+		<div class="flex items-center justify-center h-48 text-sm text-neutral-300">Select The Key Whose Action You Want To Configure.</div>
+	{/if}
 	{#if inspected}
 		<div class="px-4 pt-2 text-sm text-neutral-300 border-b border-neutral-700">{inspected.action.name}</div>
 		<IconHeader bind:instance={inspected} onOpenEditor={() => (showIconEditor = true)} />

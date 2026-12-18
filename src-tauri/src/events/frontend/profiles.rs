@@ -89,6 +89,19 @@ pub async fn delete_profile(device: String, profile: String) {
 	profile_stores.delete_profile(&device, &profile);
 }
 
+/// Replace the contents of `target` with a copy of `source` (Stream Dock's "Page paste").
+#[command]
+pub async fn replace_profile(device: String, source: String, target: String) -> Result<(), Error> {
+	let _ = crate::store::profiles::flush_stale_profiles().await;
+	let mut locks = acquire_locks_mut().await;
+	let Some(info) = DEVICES.get(&device) else {
+		return Err(Error::new(format!("device {device} not found")));
+	};
+	locks.profile_stores.rename_profile(&info, &source, &target, true).await?;
+	locks.profile_stores.remove_profile(&device, &target);
+	Ok(())
+}
+
 #[command]
 pub async fn rename_profile(device: String, old_id: String, new_id: String, retain: bool) -> Result<(), Error> {
 	let mut locks = acquire_locks_mut().await;

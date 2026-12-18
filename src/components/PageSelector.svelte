@@ -3,6 +3,7 @@
 	import type { Profile } from "$lib/Profile";
 
 	import { profileManager } from "$lib/singletons";
+	import { writable } from "svelte/store";
 
 	import { invoke } from "@tauri-apps/api/core";
 
@@ -13,6 +14,48 @@
 	const PAGE = /^(.*)\/Page (\d+)$/;
 	let pages: { id: string; number: number }[] = [];
 	let group = "";
+
+	// Stream Dock's page context menu: copy, paste and delete a page.
+	let menu: { x: number; y: number; page: { id: string; number: number } } | null = null;
+	const copiedPage = writable<string | null>(null);
+
+	function openMenu(event: MouseEvent, page: { id: string; number: number }) {
+		event.preventDefault();
+		event.stopPropagation();
+		menu = { x: event.clientX, y: event.clientY, page };
+	}
+
+	function copyPage() {
+		if (menu) $copiedPage = menu.page.id;
+		menu = null;
+	}
+
+	async function pastePage() {
+		const manager = $profileManager;
+		if (!menu || !manager || !$copiedPage || $copiedPage == menu.page.id) return (menu = null);
+		const target = menu.page.id;
+		menu = null;
+		await invoke("replace_profile", { device: device.id, source: $copiedPage, target });
+		await manager.setProfile(target);
+	}
+
+	async function deletePage() {
+		const manager = $profileManager;
+		if (!menu || !manager || pages.length < 2) return (menu = null);
+		const removed = menu.page;
+		menu = null;
+		const index = pages.findIndex((p) => p.id == removed.id);
+		const remaining = pages.filter((p) => p.id != removed.id);
+		if (profile.id == removed.id) await manager.setProfile(remaining[Math.max(0, index - 1)].id);
+		await invoke("delete_profile", { device: device.id, profile: removed.id });
+		// Close the gap so pages stay numbered 1..N.
+		for (const [i, p] of remaining.entries()) {
+			if (p.number != i + 1) await invoke("rename_profile", { device: device.id, oldId: p.id, newId: `${group}/Page ${i + 1}`, retain: false });
+		}
+		await manager.refresh();
+		const current = remaining.findIndex((p) => p.id == profile.id);
+		await manager.setProfile(`${group}/Page ${(current < 0 ? Math.max(0, index - 1) : current) + 1}`);
+	}
 
 	async function refresh(id: string) {
 		const match = PAGE.exec(id);
@@ -45,7 +88,7 @@
 </script>
 
 <div class="flex flex-row items-center justify-center space-x-2 py-3" role="tablist" aria-label="Pages">
-	{#each pages as page}
+	{#each pages as page, i}
 		<button
 			role="tab"
 			aria-selected={page.id == profile.id}
@@ -55,9 +98,21 @@
 			class:text-neutral-400={page.id != profile.id}
 			class:hover:bg-neutral-700={page.id != profile.id}
 			on:click={() => $profileManager?.setProfile(page.id)}
+			on:contextmenu={(e) => openMenu(e, page)}
 		>
-			{page.number}
+			{i + 1}
 		</button>
 	{/each}
 	<button class="w-8 h-8 rounded-md text-xl leading-none border border-neutral-400 text-neutral-300 hover:bg-neutral-700 transition-colors" on:click={addPage} aria-label="Add page">+</button>
 </div>
+
+<svelte:window on:click={() => (menu = null)} on:keydown={(e) => e.key == "Escape" && (menu = null)} />
+
+{#if menu}
+	<div class="fixed z-50 w-36 py-1 text-sm text-neutral-100 bg-neutral-700 border border-neutral-600 shadow-lg" style="left:{menu.x}px;top:{menu.y - 96}px" role="menu" tabindex="-1" on:click|stopPropagation on:keydown={() => {}}>
+		<button class="block w-full px-4 py-1.5 text-left hover:bg-blue-600" on:click={copyPage}>Page copy</button>
+		<button class="block w-full px-4 py-1.5 text-left hover:bg-blue-600 disabled:text-neutral-500 disabled:hover:bg-transparent" disabled={!$copiedPage || $copiedPage == menu.page.id} on:click={pastePage}>Page paste</button>
+		<div class="my-1 border-t border-neutral-500"></div>
+		<button class="block w-full px-4 py-1.5 text-left hover:bg-blue-600 disabled:text-neutral-500 disabled:hover:bg-transparent" disabled={pages.length < 2} on:click={deletePage}>Page deletion</button>
+	</div>
+{/if}
