@@ -115,7 +115,7 @@
 			"PropertyInspectorPath": "propertyInspector/deviceBrightness.html"
 		},
 		{
-			"Icon": "icons/deviceBrightness",
+			"Icon": "icons/systemVolume",
 			"Name": "System Volume",
 			"States": [
 				{
@@ -131,7 +131,7 @@
 			"UUID": "com.amansprojects.starterpack.systemvolume"
 		},
 		{
-			"Icon": "icons/deviceBrightness",
+			"Icon": "icons/multimedia",
 			"Name": "Multimedia",
 			"States": [
 				{

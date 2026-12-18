@@ -535,5 +535,11 @@ pub static CATEGORIES: LazyLock<RwLock<HashMap<String, Category>>> = LazyLock::n
 			],
 		},
 	);
+	// One single group: Stream Dock's own actions live next to the built-in ones.
+	if let Some(extra) = hashmap.remove("Stream Dock") {
+		if let Some(main) = hashmap.get_mut(PRODUCT_NAME) {
+			main.actions.extend(extra.actions);
+		}
+	}
 	RwLock::new(hashmap)
 });
