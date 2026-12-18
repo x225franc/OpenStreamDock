@@ -59,8 +59,10 @@
 		let array = controller == "Encoder" ? profile.sliders : controller == "Infobar" ? profile.infobars : profile.keys;
 		if (dataTransfer?.getData("action")) {
 			let action = JSON.parse(dataTransfer?.getData("action"));
+			// Like Stream Dock, dropping onto an occupied key replaces its action.
 			if (array[position]) {
-				return;
+				await invoke("remove_instance", { context: array[position]!.context });
+				array[position] = null;
 			}
 			const create: InstanceRequest = () => invoke("create_instance", { context, action });
 			array[position] = await withLatestState(context, create);
