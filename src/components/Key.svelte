@@ -87,6 +87,10 @@
 		}
 	}
 
+	// Depend on the rotation value only: a settings change such as brightness must not redraw every key (each redraw is sent to the device and makes it flicker).
+	let rotation: number | undefined;
+	$: rotation = $settings?.rotation;
+
 	let contextMenuEl: HTMLDivElement;
 	async function contextMenu(event: MouseEvent | KeyboardEvent) {
 		event.preventDefault();
@@ -170,7 +174,7 @@
 			const unlock = await lock.lock();
 			try {
 				let fallback = sl.action.states[sl.current_state]?.image ?? sl.action.icon;
-				if (state && canvas) await renderImage(canvas, context, state, fallback, showOk, showAlert, true, active, pressed, $settings?.rotation);
+				if (state && canvas) await renderImage(canvas, context, state, fallback, showOk, showAlert, true, active, pressed, rotation);
 			} finally {
 				unlock();
 			}
@@ -181,7 +185,7 @@
 		canvas?.getContext("2d")?.clearRect(0, 0, canvas.width, canvas.height);
 		slot = slot;
 	}
-	$: if ($settings?.rotation != undefined) {
+	$: if (rotation != undefined) {
 		clearAndRedraw();
 	}
 

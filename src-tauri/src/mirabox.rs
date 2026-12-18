@@ -76,9 +76,24 @@ fn process_input(code: u8, state: u8) -> Result<DeviceInput, MirajazzError> {
 	}
 }
 
+/// What each LCD key currently shows (a hash of the image sent), so identical updates are not sent again: every send refreshes the panel.
+static SHOWN: LazyLock<RwLock<HashMap<(String, u8), u64>>> = LazyLock::new(|| RwLock::new(HashMap::new()));
+
+fn fingerprint(image: Option<&str>) -> u64 {
+	use std::hash::{DefaultHasher, Hash, Hasher};
+	let mut hasher = DefaultHasher::new();
+	image.hash(&mut hasher);
+	hasher.finish()
+}
+
 pub async fn update_image(context: &crate::shared::Context, image: Option<&str>) -> Result<(), anyhow::Error> {
 	let Some(device) = DEVICES.read().await.get(&context.device).cloned() else { return Ok(()) };
 	if context.controller != "Keypad" || context.position >= LCD_KEYS {
+		return Ok(());
+	}
+	let key = (context.device.clone(), context.position);
+	let print = fingerprint(image);
+	if SHOWN.read().await.get(&key) == Some(&print) {
 		return Ok(());
 	}
 	let result: Result<(), anyhow::Error> = async {
@@ -101,13 +116,17 @@ pub async fn update_image(context: &crate::shared::Context, image: Option<&str>)
 		Ok(())
 	}
 	.await;
-	if let Err(error) = &result {
-		log::warn!("Mirabox: failed to update key {}: {error}", context.position);
+	match &result {
+		Ok(()) => {
+			SHOWN.write().await.insert(key, print);
+		}
+		Err(error) => log::warn!("Mirabox: failed to update key {}: {error}", context.position),
 	}
 	result
 }
 
 pub async fn clear_screen(id: &str) -> Result<(), anyhow::Error> {
+	SHOWN.write().await.retain(|(device, _), _| device != id);
 	if let Some(device) = DEVICES.read().await.get(id).cloned() {
 		device.clear_all_button_images().await?;
 		device.flush().await?;
@@ -151,6 +170,7 @@ pub async fn set_brightness(id: &str, brightness: u8) {
 }
 
 pub async fn reset_devices() {
+	SHOWN.write().await.clear();
 	let devices: Vec<_> = DEVICES.read().await.values().cloned().collect();
 	for device in devices {
 		let _ = device.reset().await;
@@ -342,5 +362,7 @@ pub async fn key_image_test(id: &str) -> Result<(), anyhow::Error> {
 		device.set_button_image(key as u8, format, DynamicImage::ImageRgb8(picture)).await?;
 	}
 	device.flush().await?;
+	// The test bypasses the cache of what each key shows: forget it so the next real update is sent.
+	SHOWN.write().await.retain(|(device, _), _| device != id);
 	Ok(())
 }
