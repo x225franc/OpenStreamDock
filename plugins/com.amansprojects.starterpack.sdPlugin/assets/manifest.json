@@ -34,7 +34,7 @@
 			"Name": "Run Command",
 			"States": [
 				{
-					"Image": "actionDefaultImage"
+					"Image": "icons/btn_runCommand"
 				}
 			],
 			"Controllers": [
@@ -51,7 +51,7 @@
 			"Name": "Open URL",
 			"States": [
 				{
-					"Image": "actionDefaultImage"
+					"Image": "icons/btn_openUrl"
 				}
 			],
 			"Controllers": [
@@ -68,7 +68,7 @@
 			"Name": "Simulate Input",
 			"States": [
 				{
-					"Image": "actionDefaultImage"
+					"Image": "icons/btn_inputSimulation"
 				}
 			],
 			"Controllers": [
@@ -85,7 +85,7 @@
 			"Name": "Switch Profile",
 			"States": [
 				{
-					"Image": "actionDefaultImage"
+					"Image": "icons/btn_switchProfile"
 				}
 			],
 			"Controllers": [
