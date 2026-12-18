@@ -2,7 +2,7 @@
 	"app": {
 		"windows": [
 			{
-				"title": "OpenDeck",
+				"title": "OpenStreamDock",
 				"fullscreen": false,
 				"resizable": true,
 				"width": 1201,

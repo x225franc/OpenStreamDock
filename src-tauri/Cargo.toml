@@ -4,7 +4,7 @@ version = "2.14.3"
 description = "Use stream controllers"
 authors = ["Aman Khanna (nekename)"]
 license = "GPL-3.0-or-later"
-repository = "https://github.com/nekename/OpenDeck"
+repository = "https://github.com/x225franc/OpenStreamDock"
 default-run = "opendeck"
 edition = "2024"
 

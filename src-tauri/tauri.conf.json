@@ -36,7 +36,7 @@
 			"signingIdentity": "-"
 		}
 	},
-	"productName": "OpenDeck",
+	"productName": "OpenStreamDock",
 	"mainBinaryName": "opendeck",
 	"identifier": "opendeck",
 	"plugins": {
@@ -49,7 +49,7 @@
 	"app": {
 		"windows": [
 			{
-				"title": "OpenDeck",
+				"title": "OpenStreamDock",
 				"fullscreen": false,
 				"resizable": true,
 				"width": 1201,

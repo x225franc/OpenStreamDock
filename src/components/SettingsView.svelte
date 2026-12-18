@@ -16,6 +16,66 @@
 	import { listen } from "@tauri-apps/api/event";
 	import { message } from "@tauri-apps/plugin-dialog";
 
+	import type { DeviceInfo } from "$lib/DeviceInfo";
+	import { onMount } from "svelte";
+
+	let tab: "general" | "device" | "scenes" | "style" | "advanced" = "general";
+	let devices: { [id: string]: DeviceInfo } = {};
+	let deviceId = "";
+	let profiles: string[] = [];
+	let selectedScene = "";
+	async function loadDevices() {
+		devices = await invoke("get_devices");
+		if (!devices[deviceId]) deviceId = Object.keys(devices)[0] ?? "";
+		await loadScenes();
+	}
+	async function loadScenes() {
+		profiles = deviceId ? await invoke("get_profiles", { device: deviceId }) : [];
+		if (!profiles.includes(selectedScene)) selectedScene = "";
+	}
+	$: if (showPopup) loadDevices();
+	$: serial = deviceId.startsWith("mb-") ? deviceId.slice(3) : deviceId;
+	async function addScene() {
+		let n = 1;
+		while (profiles.includes(`Scene ${n}`)) n++;
+		await invoke("set_selected_profile", { device: deviceId, id: `Scene ${n}` });
+		await loadScenes();
+	}
+	async function removeScene() {
+		if (!selectedScene || profiles.length < 2) return;
+		await invoke("delete_profile", { device: deviceId, profile: selectedScene });
+		await loadScenes();
+	}
+	async function renameScene() {
+		if (!selectedScene) return;
+		const name = prompt("Scene name", selectedScene)?.trim();
+		if (!name || name == selectedScene || profiles.includes(name)) return;
+		await invoke("rename_profile", { device: deviceId, oldId: selectedScene, newId: name, retain: false });
+		selectedScene = name;
+		await loadScenes();
+	}
+	async function duplicateScene() {
+		if (!selectedScene) return;
+		let n = 2;
+		while (profiles.includes(`${selectedScene} ${n}`)) n++;
+		await invoke("rename_profile", { device: deviceId, oldId: selectedScene, newId: `${selectedScene} ${n}`, retain: true });
+		await loadScenes();
+	}
+	async function resetDevice(all: boolean) {
+		await invoke("reset_devices", { id: all ? null : deviceId });
+	}
+	function setStyle(key: string, toggle: boolean | string) {
+		if (!$settings) return;
+		const cur = $settings as any;
+		cur[key] = toggle === true ? !cur[key] : toggle === false ? !cur[key] : toggle;
+		$settings = cur;
+	}
+	function restoreStyle() {
+		if (!$settings) return;
+		Object.assign($settings, { title_hidden: false, title_position: "bottom", title_font: "Segoe UI", title_size: 10, title_bold: false, title_italic: false, title_underline: false, title_color: "#ffffff" });
+		$settings = $settings;
+	}
+
 	let showPopup: boolean;
 	let buildInfo: string;
 	(async () => (buildInfo = await invoke("get_build_info")))();
@@ -67,109 +127,104 @@
 	<svelte:fragment slot="header">
 		<button class="mr-2 my-1 float-right text-xl text-neutral-300" on:click={() => (showPopup = false)} aria-label={$t("settings.close")}>✕</button>
 		<h2 class="m-2 font-semibold text-xl text-neutral-300">{$t("settings.button")}</h2>
+		<div class="flex flex-row mx-2 border-b border-neutral-700">
+			<button class="px-6 py-2 text-sm rounded-t-lg {tab == "general" ? "bg-neutral-700 text-white" : "text-neutral-400 hover:text-neutral-200"}" on:click={() => (tab = "general")}>General</button>
+			<button class="px-6 py-2 text-sm rounded-t-lg {tab == "device" ? "bg-neutral-700 text-white" : "text-neutral-400 hover:text-neutral-200"}" on:click={() => (tab = "device")}>Device</button>
+			<button class="px-6 py-2 text-sm rounded-t-lg {tab == "scenes" ? "bg-neutral-700 text-white" : "text-neutral-400 hover:text-neutral-200"}" on:click={() => (tab = "scenes")}>Scenes</button>
+			<button class="px-6 py-2 text-sm rounded-t-lg {tab == "style" ? "bg-neutral-700 text-white" : "text-neutral-400 hover:text-neutral-200"}" on:click={() => (tab = "style")}>Style</button>
+			<button class="px-6 py-2 text-sm rounded-t-lg {tab == "advanced" ? "bg-neutral-700 text-white" : "text-neutral-400 hover:text-neutral-200"}" on:click={() => (tab = "advanced")}>Advanced</button>
+		</div>
 	</svelte:fragment>
 
 	{#if $settings}
-		<div class="flex flex-row items-center mx-2 mb-2 space-x-2">
-			<label for="settings-language" class="text-neutral-400">{$t("settings.language")}</label>
-			<div class="select-wrapper">
-				<select bind:value={$settings.language} class="w-auto pr-10!" id="settings-language">
-					<option value="de">Deutsch</option>
-					<option value="en">English</option>
-					<option value="es">Español</option>
-					<option value="fr">Français</option>
-					<option value="pt_BR">Português (Brasil)</option>
-					<option value="sv">Svenska</option>
-					<option value="uk">Українська</option>
-					<option value="zh_CN">中文</option>
-					<option value="ja">日本語</option>
-					<option value="ko">한국어</option>
-				</select>
+		<div class="flex flex-col items-center mt-4 mx-auto w-[360px] space-y-3 text-sm text-neutral-300">
+		{#if tab == "general"}
+			<div class="flex flex-row items-center space-x-2 w-full justify-center">
+				<span class="text-neutral-400">Software version:</span>
+				<span>{buildInfo?.match(/v([\d.]+)/)?.[1] ?? ""}</span>
+				<button class="px-3 py-1.5 text-sm text-neutral-200 bg-neutral-700 hover:bg-neutral-600 border border-neutral-600 rounded-lg transition-colors" on:click={() => invoke("open_url", { url: "https://github.com/x225franc/OpenStreamDock/releases" })}>Check for updates...</button>
 			</div>
-			<Tooltip>
-				{$t("settings.language.tooltip", { PRODUCT_NAME })}
-			</Tooltip>
-		</div>
-
-		<div class="flex flex-row items-center m-2 space-x-2">
-			<label for="settings-brightness" class="text-neutral-400">{$t("settings.brightness")}</label>
-			<input type="range" min="0" max="100" bind:value={$settings.brightness} id="settings-brightness" />
-		</div>
-
-		<div class="flex flex-row items-center m-2 space-x-2">
-			<label for="settings-sleep_timeout_minutes" class="text-neutral-400">{$t("settings.sleep_timeout_minutes")}</label>
-			<input
-				type="number"
-				min="0"
-				bind:value={$settings.sleep_timeout_minutes}
-				class="w-12 px-1 text-neutral-300 border border-neutral-600 rounded-lg"
-				id="settings-sleep_timeout_minutes"
-			/>
-			<span class="text-neutral-400">{$t("settings.sleep_timeout_minutes.minutes")}</span>
-			<Tooltip>{$t("settings.sleep_timeout_minutes.tooltip")}</Tooltip>
-		</div>
-
-		<div class="flex flex-row items-center m-2 space-x-2">
-			<label for="settings-sleep_when_computer_locked" class="text-neutral-400">{$t("settings.sleep_when_computer_locked")}</label>
-			<input type="checkbox" bind:checked={$settings.sleep_when_computer_locked} id="settings-sleep_when_computer_locked" />
-			<Tooltip>{$t("settings.sleep_when_computer_locked.tooltip")}</Tooltip>
-		</div>
-
-		<div class="flex flex-row items-center m-2 space-x-2">
-			<label for="settings-rotation" class="text-neutral-400">{$t("settings.rotation")}</label>
-			<input type="range" min="0" max="270" step="90" bind:value={$settings.rotation} id="settings-rotation" />
-		</div>
-
-		<div class="flex flex-row items-center m-2 space-x-2">
-			<label for="settings-background" class="text-neutral-400">{$t("settings.background")}</label>
-			<input type="checkbox" bind:checked={$settings.background} id="settings-background" />
-			<Tooltip>{$t("settings.background.tooltip", { PRODUCT_NAME })}</Tooltip>
-		</div>
-
-		<div class="flex flex-row items-center m-2 space-x-2">
-			<label for="settings-autolaunch" class="text-neutral-400">{$t("settings.autolaunch")}</label>
-			<input type="checkbox" bind:checked={$settings.autolaunch} id="settings-autolaunch" />
-			<Tooltip>
-				{$t("settings.autolaunch.tooltip.1", { PRODUCT_NAME })}
-				{#if buildInfo?.split("</summary>")[0]?.includes("linux")}
-					<br />
-					{$t("settings.autolaunch.tooltip.2", { PRODUCT_NAME })}
-				{/if}
-			</Tooltip>
-		</div>
-
-		<div class="flex flex-row items-center m-2 space-x-2">
-			<label for="settings-updatecheck" class="text-neutral-400">{$t("settings.updatecheck")}</label>
-			<input type="checkbox" bind:checked={$settings.updatecheck} id="settings-updatecheck" />
-		</div>
-
-		<div class="flex flex-row items-center m-2 space-x-2">
-			<label for="settings-statistics" class="text-neutral-400">{$t("settings.statistics")}</label>
-			<input type="checkbox" bind:checked={$settings.statistics} id="settings-statistics" />
-		</div>
-
-		{#if !buildInfo?.split("</summary>")[0]?.includes("windows")}
-			<div class="flex flex-row items-center m-2 space-x-2">
-				<label for="settings-separatewine" class="text-neutral-400">{$t("settings.separatewine")}</label>
-				<input type="checkbox" bind:checked={$settings.separatewine} id="settings-separatewine" />
-				<Tooltip>
-					{$t("settings.separatewine.tooltip", { PRODUCT_NAME })}
-				</Tooltip>
+			<div class="flex flex-row items-center space-x-2">
+				<label for="settings-language" class="text-neutral-400">{$t("settings.language")}</label>
+				<div class="select-wrapper">
+					<select bind:value={$settings.language} class="w-auto pr-10!" id="settings-language">
+						<option value="de">Deutsch</option><option value="en">English</option><option value="es">Español</option><option value="fr">Français</option>
+						<option value="pt_BR">Português (Brasil)</option><option value="sv">Svenska</option><option value="uk">Українська</option>
+						<option value="zh_CN">中文</option><option value="ja">日本語</option><option value="ko">한국어</option>
+					</select>
+				</div>
 			</div>
+			<label class="flex items-center space-x-2 self-start"><input type="checkbox" bind:checked={$settings.autolaunch} /><span>Power on (launch at startup)</span></label>
+			<label class="flex items-center space-x-2 self-start ml-6"><input type="checkbox" bind:checked={$settings.background} /><span>Minimize (keep running in the background)</span></label>
+			<button class="w-full px-3 py-1.5 text-sm text-neutral-200 bg-neutral-700 hover:bg-neutral-600 border border-neutral-600 rounded-lg transition-colors" on:click={() => invoke("open_url", { url: "https://github.com/x225franc/OpenStreamDock#readme" })}>User Guide</button>
+			<button class="w-full px-3 py-1.5 text-sm text-neutral-200 bg-neutral-700 hover:bg-neutral-600 border border-neutral-600 rounded-lg transition-colors" on:click={() => resetDevice(false)}>Reset the current device</button>
+			<button class="w-full px-3 py-1.5 text-sm text-neutral-200 bg-neutral-700 hover:bg-neutral-600 border border-neutral-600 rounded-lg transition-colors" on:click={() => invoke("open_config_directory")}>Open application folder</button>
+			<button class="w-full px-3 py-1.5 text-sm text-neutral-200 bg-neutral-700 hover:bg-neutral-600 border border-neutral-600 rounded-lg transition-colors" on:click={() => resetDevice(true)}>Reset all devices</button>
+			<label class="flex items-center space-x-2 self-start"><input type="checkbox" bind:checked={$settings.updatecheck} /><span>Automatically detect and prompt (updates)</span></label>
+		{:else if tab == "device"}
+			{#if Object.keys(devices).length > 1}
+				<div class="select-wrapper w-full"><select bind:value={deviceId} on:change={loadScenes}>{#each Object.values(devices) as d}<option value={d.id}>{d.name}</option>{/each}</select></div>
+			{/if}
+			<div class="flex w-full"><span class="w-40 text-neutral-400">Serial Number:</span><span>{serial || "—"}</span></div>
+			<div class="flex w-full items-center"><span class="w-40 text-neutral-400">Automatic screen off:</span>
+				<div class="select-wrapper"><select class="w-auto pr-8!" bind:value={$settings.sleep_timeout_minutes}>
+					<option value={0}>Never</option><option value={1}>1 min</option><option value={5}>5 min</option><option value={10}>10 min</option><option value={30}>30 min</option><option value={60}>60 min</option>
+				</select></div></div>
+			<label class="flex items-center space-x-2 self-start"><input type="checkbox" bind:checked={$settings.sleep_when_computer_locked} /><span>Screen off when the computer is locked</span></label>
+			<div class="flex w-full items-center"><span class="w-40 text-neutral-400">Rotate:</span>
+				<div class="select-wrapper"><select class="w-auto pr-8!" bind:value={$settings.rotation}>
+					<option value={0}>Default</option><option value={90}>90°</option><option value={180}>180°</option><option value={270}>270°</option>
+				</select></div></div>
+			<div class="flex w-full items-center"><span class="w-40 text-neutral-400">Brightness:</span><input type="range" min="0" max="100" bind:value={$settings.brightness} class="grow" /></div>
+			<button class="w-full opacity-50 cursor-not-allowed px-3 py-1.5 text-sm text-neutral-200 bg-neutral-700 hover:bg-neutral-600 border border-neutral-600 rounded-lg transition-colors" disabled title="Not implemented yet">Replace the boot logo (Resolution 320*240)</button>
+		{:else if tab == "scenes"}
+			<div class="flex flex-col w-[320px] h-[300px] border border-neutral-700 rounded-lg overflow-hidden">
+				<div class="grow overflow-auto">
+					{#each profiles as name}
+						<button class="block w-full text-left px-3 py-2 {selectedScene == name ? "bg-neutral-600" : "bg-neutral-700/40 hover:bg-neutral-700"}" on:click={() => (selectedScene = name)}>≡&nbsp; {name}</button>
+					{/each}
+				</div>
+				<div class="flex flex-row space-x-1 p-1 border-t border-neutral-700 bg-neutral-800">
+					<button class="px-3 py-1.5 text-sm text-neutral-200 bg-neutral-700 hover:bg-neutral-600 border border-neutral-600 rounded-lg transition-colors" on:click={addScene} title="Add">＋</button>
+					<button class="px-3 py-1.5 text-sm text-neutral-200 bg-neutral-700 hover:bg-neutral-600 border border-neutral-600 rounded-lg transition-colors" on:click={removeScene} title="Remove">－</button>
+					<span class="grow"></span>
+					<button class="px-3 py-1.5 text-sm text-neutral-200 bg-neutral-700 hover:bg-neutral-600 border border-neutral-600 rounded-lg transition-colors" on:click={duplicateScene} title="Duplicate">⧉</button>
+					<button class="px-3 py-1.5 text-sm text-neutral-200 bg-neutral-700 hover:bg-neutral-600 border border-neutral-600 rounded-lg transition-colors" on:click={renameScene} title="Rename">✎</button>
+				</div>
+			</div>
+		{:else if tab == "style"}
+			<div class="flex flex-col space-y-3 w-full">
+				<span class="text-neutral-400">Global Font Settings:</span>
+				<label class="flex items-center space-x-2"><input type="checkbox" bind:checked={$settings.title_hidden} /><span>Do Not Show Title</span></label>
+				<div class="flex space-x-1">
+					{#each [["top","Top"],["middle","Middle"],["bottom","Bottom"]] as [v, l]}
+						<button class="px-3 py-1 rounded {$settings.title_position == v ? "bg-blue-600 text-white" : "bg-neutral-700"}" on:click={() => setStyle('title_position', v)}>{l}</button>
+					{/each}
+				</div>
+				<input class="w-full" bind:value={$settings.title_font} placeholder="Font" />
+				<div class="flex items-center space-x-2">
+					<input type="number" min="6" max="40" class="w-16 px-1" bind:value={$settings.title_size} /><span>pt</span>
+					<button class="px-3 py-1 rounded font-bold {$settings.title_bold ? "bg-blue-600" : "bg-neutral-700"}" on:click={() => setStyle('title_bold', true)}>B</button>
+					<button class="px-3 py-1 rounded italic {$settings.title_italic ? "bg-blue-600" : "bg-neutral-700"}" on:click={() => setStyle('title_italic', true)}>I</button>
+					<button class="px-3 py-1 rounded underline {$settings.title_underline ? "bg-blue-600" : "bg-neutral-700"}" on:click={() => setStyle('title_underline', true)}>U</button>
+					<input type="color" bind:value={$settings.title_color} />
+				</div>
+				<div class="relative w-24 h-24 rounded-2xl bg-blue-700 border border-neutral-600 self-center">
+					{#if !$settings.title_hidden}
+						<span class="absolute inset-x-0 text-center {$settings.title_position == "top" ? "top-1" : $settings.title_position == "middle" ? "top-1/2 -translate-y-1/2" : "bottom-1"}"
+							style="font-family:{$settings.title_font};font-size:{$settings.title_size}px;font-weight:{$settings.title_bold ? 700 : 400};font-style:{$settings.title_italic ? "italic" : "normal"};text-decoration:{$settings.title_underline ? "underline" : "none"};color:{$settings.title_color}">Preview</span>
+					{/if}
+				</div>
+				<button class="px-3 py-1.5 text-sm text-neutral-200 bg-neutral-700 hover:bg-neutral-600 border border-neutral-600 rounded-lg transition-colors" on:click={restoreStyle}>Restore</button>
+				<span class="text-xs text-neutral-500">Settings are saved; applying them to the key images is not implemented yet.</span>
+			</div>
+		{:else}
+			<label class="flex items-center space-x-2 self-start"><input type="checkbox" bind:checked={$settings.developer} /><span>{$t("settings.developer")}</span></label>
+			<label class="flex items-center space-x-2 self-start"><input type="checkbox" bind:checked={$settings.disableelgato} /><span>{$t("settings.disableelgato")}</span></label>
+			{#if !buildInfo?.split("</summary>")[0]?.includes("windows")}
+				<label class="flex items-center space-x-2 self-start"><input type="checkbox" bind:checked={$settings.separatewine} /><span>{$t("settings.separatewine")}</span></label>
+			{/if}
 		{/if}
-
-		<div class="flex flex-row items-center m-2 space-x-2">
-			<label for="settings-developer" class="text-neutral-400">{$t("settings.developer")}</label>
-			<input type="checkbox" bind:checked={$settings.developer} id="settings-developer" />
-			<Tooltip>
-				{$t("settings.developer.tooltip")}
-			</Tooltip>
-		</div>
-
-		<div class="flex flex-row items-center m-2 space-x-2">
-			<label for="settings-disableelgato" class="text-neutral-400">{$t("settings.disableelgato")}</label>
-			<input type="checkbox" bind:checked={$settings.disableelgato} id="settings-disableelgato" />
-			<Tooltip>{$t("settings.disableelgato.tooltip")}</Tooltip>
 		</div>
 	{/if}
 
@@ -214,12 +269,12 @@
 		<div class="flex flex-row items-center mt-4 text-sm text-neutral-400">
 			<span class="mr-1">
 				{$t("settings.footer.1")}
-				<button on:click={() => invoke("open_url", { url: "https://github.com/nekename/OpenDeck" })} class="underline">{$t("settings.footer.2")}</button>
+				<button on:click={() => invoke("open_url", { url: "https://github.com/x225franc/OpenStreamDock" })} class="underline">{$t("settings.footer.2")}</button>
 			</span>
 			<Star weight="fill" fill="yellow" />
 			<span class="mx-1">
 				{$t("settings.footer.3")}
-				<button on:click={() => invoke("open_url", { url: "https://github.com/sponsors/nekename" })} class="underline">{$t("settings.footer.4")}</button>
+				<button on:click={() => invoke("open_url", { url: "https://github.com/nekename/OpenDeck" })} class="underline">{$t("settings.footer.4")}</button>
 			</span>
 			<Heart weight="fill" fill="fuchsia" />
 			<span class="ml-1">{$t("settings.footer.5")}</span>

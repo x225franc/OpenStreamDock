@@ -12,6 +12,14 @@ export type Settings = {
 	separatewine: boolean;
 	developer: boolean;
 	disableelgato: boolean;
+	title_hidden: boolean;
+	title_position: string;
+	title_font: string;
+	title_size: number;
+	title_bold: boolean;
+	title_italic: boolean;
+	title_underline: boolean;
+	title_color: string;
 };
 
 import { invoke } from "@tauri-apps/api/core";

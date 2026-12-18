@@ -105,6 +105,7 @@ async fn main() {
 			frontend::settings::get_settings,
 			frontend::settings::set_settings,
 			frontend::settings::open_config_directory,
+			frontend::settings::reset_devices,
 			frontend::settings::open_log_directory,
 			frontend::settings::get_build_info,
 			frontend::settings::backup_config_directory,
@@ -256,9 +257,9 @@ If you have already donated, thank you so much for your support!"#,
 
 			async fn update() -> Result<(), anyhow::Error> {
 				let res = reqwest::Client::new()
-					.get("https://api.github.com/repos/nekename/OpenDeck/releases/latest")
+					.get("https://api.github.com/repos/x225franc/OpenStreamDock/releases/latest")
 					.header("Accept", "application/vnd.github+json")
-					.header("User-Agent", "OpenDeck")
+					.header("User-Agent", "OpenStreamDock")
 					.send()
 					.await?
 					.json::<serde_json::Value>()

@@ -38,6 +38,20 @@ pub async fn set_settings(_app: AppHandle, settings: crate::store::Settings) -> 
 }
 
 #[command]
+pub async fn reset_devices(id: Option<String>) -> Result<(), Error> {
+	match id {
+		Some(id) => {
+			if crate::mirabox::owns(&id) {
+				crate::mirabox::clear_screen(&id).await?;
+			}
+		}
+		None => crate::mirabox::reset_devices().await,
+	}
+	crate::events::frontend::profiles::rerender_images(crate::APP_HANDLE.get().unwrap()).await?;
+	Ok(())
+}
+
+#[command]
 pub fn open_config_directory() -> Result<(), Error> {
 	if let Err(error) = open::that_detached(config_dir()) {
 		return Err(anyhow::Error::from(error).into());

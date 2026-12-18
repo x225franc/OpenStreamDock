@@ -141,6 +141,14 @@ pub struct Settings {
 	pub separatewine: bool,
 	pub developer: bool,
 	pub disableelgato: bool,
+	pub title_hidden: bool,
+	pub title_position: String,
+	pub title_font: String,
+	pub title_size: u8,
+	pub title_bold: bool,
+	pub title_italic: bool,
+	pub title_underline: bool,
+	pub title_color: String,
 }
 
 impl Default for Settings {
@@ -160,6 +168,14 @@ impl Default for Settings {
 			separatewine: false,
 			developer: false,
 			disableelgato: false,
+			title_hidden: false,
+			title_position: "bottom".to_owned(),
+			title_font: "Segoe UI".to_owned(),
+			title_size: 10,
+			title_bold: false,
+			title_italic: false,
+			title_underline: false,
+			title_color: "#ffffff".to_owned(),
 		}
 	}
 }
