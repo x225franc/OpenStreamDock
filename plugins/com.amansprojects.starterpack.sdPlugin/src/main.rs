@@ -1,7 +1,10 @@
 mod audio;
 mod device_brightness;
 mod input_simulation;
+mod network;
 mod open_url;
+mod quick;
+mod winkeys;
 mod run_command;
 mod switch_profile;
 mod system_media;
@@ -83,12 +86,35 @@ async fn main() -> OpenActionResult<()> {
 	register_action(toolbox::HotkeySwitchAction).await;
 	register_action(toolbox::TextAction).await;
 	register_action(toolbox::WebsiteAction).await;
+	register_action(network::UdpAction).await;
+	register_action(network::VmixShortcutAction).await;
 	register_action(toolbox::OpenAction).await;
 	register_action(toolbox::OpenAppsAction).await;
 	register_action(toolbox::CloseAction).await;
 	register_action(toolbox::PasswordAction).await;
 	register_action(toolbox::SuperHotkeyAction).await;
 	register_action(toolbox::MouseEventAction).await;
+	register_action(quick::CalculatorAction).await;
+	register_action(quick::MailAction).await;
+	register_action(quick::MusicAction).await;
+	register_action(quick::HomePageAction).await;
+	register_action(quick::ControlPanelAction).await;
+	register_action(quick::EmoticonsAction).await;
+	register_action(quick::NotificationAction).await;
+	register_action(quick::TaskManagerAction).await;
+	register_action(quick::SearchBarAction).await;
+	register_action(quick::SleepAction).await;
+	register_action(quick::MicrophoneAction).await;
+	register_action(quick::SwitchScreenAction).await;
+	register_action(quick::SpeechRecognitionAction).await;
+	register_action(quick::DisplayDesktopAction).await;
+	register_action(quick::MuteAction).await;
+	register_action(quick::VolumeDownAction).await;
+	register_action(quick::VolumeUpAction).await;
+	register_action(quick::BrowserBackAction).await;
+	register_action(quick::BrowserForwardAction).await;
+	register_action(quick::BrowserRefreshAction).await;
+	register_action(quick::BrowserCollectAction).await;
 
 	run(std::env::args().collect()).await
 }

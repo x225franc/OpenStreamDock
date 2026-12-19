@@ -1,5 +1,6 @@
 <script lang="ts">
 	import "../app.css";
+	import DialogHost from "../components/DialogHost.svelte";
 
 	// The browser's own right-click menu (Back, Refresh, Print, Inspect...) is useless in an app.
 	// Keep it in text fields (cut/copy/paste) and in development builds (Inspect).
@@ -14,3 +15,4 @@
 <svelte:window on:contextmenu={hideBrowserMenu} />
 
 <slot />
+<DialogHost />

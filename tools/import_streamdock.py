@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Import Mirabox Stream Dock profiles (read-only) into OpenStreamDock for a Mirabox N3E.
 
-Usage: python import_streamdock.py [--serial <device serial>] [--dry-run] [--clean]
+Usage: python import_streamdock.py [--serial <device serial>] [--dry-run] [--clean] [--only "<profile name>"]
 
 Without --serial, the device is detected from %APPDATA%/opendeck/profiles/mb-<serial> (start OpenStreamDock once with the device plugged in).
 
@@ -37,8 +37,8 @@ def sanitize(name):
     return re.sub(r"\s+", " ", name).strip() or "Profile"
 
 def vk_to_enigo(vk):
-    if 65 <= vk <= 90: return f'Unicode("{chr(vk).lower()}")'
-    if 48 <= vk <= 57: return f'Unicode("{chr(vk)}")'
+    if 65 <= vk <= 90: return f"Unicode('{chr(vk).lower()}')"
+    if 48 <= vk <= 57: return f"Unicode('{chr(vk)}')"
     if 112 <= vk <= 135: return f"F{vk - 111}"
     named = {8: "Backspace", 9: "Tab", 13: "Return", 27: "Escape", 32: "Space", 33: "PageUp", 34: "PageDown", 35: "End", 36: "Home",
              37: "LeftArrow", 38: "UpArrow", 39: "RightArrow", 40: "DownArrow", 45: "Insert", 46: "Delete", 44: "PrintScr"}
@@ -137,10 +137,7 @@ def convert_action(a, controller, pm_actions):
     """Return (starterpack action name, settings) or None when there is no equivalent yet."""
     u, s = a.get("UUID", ""), a.get("Settings", {}) or {}
     # Hotkey, Hotkey Switch, Text, Website and Open exist natively (same ids and settings as Stream Dock): they fall through to
-    # the "installed plugin action" case below. Only the Super Hotkey still goes through Simulate Input.
-    if u == "com.hotspot.streamdock.system.super.hotkey":
-        ron = hotkey_to_ron(s.get("Hotkeys"))
-        return ("com.amansprojects.starterpack.inputsimulation", {"down": ron}) if ron else None
+    # the "installed plugin action" case below (Super Hotkeys too).
     if u == "com.hotspot.streamdock.system.volume": return ("com.amansprojects.starterpack.systemvolume", {"actionIdx": int(s.get("actionIdx", 0) or 0)})
     if u == "com.hotspot.streamdock.system.multimedia": return ("com.amansprojects.starterpack.multimedia", {"actionIdx": int(s.get("actionIdx", 0) or 0)})
     if u == "com.hotspot.streamdock.device.brightness": return ("com.amansprojects.starterpack.devicebrightness", {})
@@ -164,7 +161,7 @@ def stream_dock_order(serial):
         return []
 
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument("--serial", default=None); ap.add_argument("--dry-run", action="store_true"); ap.add_argument("--clean", action="store_true", help="remove previously imported profiles first (keeps Default)")
+    ap = argparse.ArgumentParser(); ap.add_argument("--serial", default=None); ap.add_argument("--dry-run", action="store_true"); ap.add_argument("--only", default=None, help="import just this Stream Dock profile (the first one with that name), next to what already exists"); ap.add_argument("--clean", action="store_true", help="remove previously imported profiles first (keeps Default)")
     args = ap.parse_args()
     if not args.serial:
         found = sorted(d[3:] for d in os.listdir(DST_ROOT) if d.startswith("mb-") and os.path.isdir(os.path.join(DST_ROOT, d))) if os.path.isdir(DST_ROOT) else []
@@ -234,9 +231,15 @@ def main():
         if names_seen[b] > 1: b = f"{b} {names_seen[b]}"
         scene_of[h] = (b, len(pages))
     out_dir = os.path.join(DST_ROOT, device)
-    for name, pages, _, _h in sorted(roots, key=lambda r: order.index(r[3]) if r[3] in order else len(order)):
-        base = sanitize(name); used_names[base] += 1
-        if used_names[base] > 1: base = f"{base} {used_names[base]}"
+    all_sorted = sorted(roots, key=lambda r: order.index(r[3]) if r[3] in order else len(order))
+    todo = all_sorted
+    if args.only:
+        todo = [next((r for r in all_sorted if r[0] == args.only), None)]
+        if todo[0] is None: sys.exit(f'No Stream Dock profile named "{args.only}".')
+        if os.path.exists(os.path.join(out_dir, sanitize(args.only))) or os.path.exists(os.path.join(out_dir, sanitize(args.only) + ".json")):
+            sys.exit(f'"{sanitize(args.only)}" already exists in OpenStreamDock: nothing imported.')
+    for name, pages, _, _h in todo:
+        base = scene_of[_h][0]
         for idx, (pp, pj) in enumerate(pages, 1):
             pid = base if len(pages) == 1 else f"{base}/Page {idx}"
             keys, sliders = [None] * 9, [None] * 3
@@ -286,7 +289,13 @@ def main():
             if not args.dry_run:
                 os.makedirs(os.path.dirname(path), exist_ok=True)
                 json.dump({"id": pid, "keys": keys, "sliders": sliders, "infobars": []}, open(path, "w", encoding="utf8"), ensure_ascii=False, indent=1)
-    if not args.dry_run:
+    if not args.dry_run and args.only:
+        order_path = os.path.join(DST_ROOT, f"{device}.order.json")
+        current = json.load(open(order_path, encoding="utf8")) if os.path.isfile(order_path) else []
+        label = scene_of[todo[0][3]][0]
+        if label not in current: current.insert(0, label)
+        with open(order_path, "w", encoding="utf8") as f: json.dump(current, f, ensure_ascii=False)
+    elif not args.dry_run:
         final, counts = [], collections.Counter()
         for name, _pages, _, _h in sorted(roots, key=lambda r: order.index(r[3]) if r[3] in order else len(order)):
             b = sanitize(name); counts[b] += 1

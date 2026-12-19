@@ -6,7 +6,7 @@
 		<script>
 			let settings = {};
 			let controller = "Keypad";
-			let socket, context;
+			let socket, context, actionUuid;
 			function save() {
 				socket.send(JSON.stringify({ event: "setSettings", context, payload: settings }));
 			}
@@ -14,9 +14,17 @@
 				socket = new WebSocket("ws://127.0.0.1:" + port);
 				actionInfo = JSON.parse(actionInfo);
 				context = actionInfo.context;
+				actionUuid = actionInfo.action;
 				controller = actionInfo.payload.controller;
 				settings = actionInfo.payload.settings || {};
 				socket.onopen = () => socket.send(JSON.stringify({ event: registerEvent, uuid }));
+				socket.onmessage = (event) => {
+					const message = JSON.parse(event.data);
+					if (message.event == "sendToPropertyInspector" && message.payload && message.payload.path !== undefined) {
+						settings.path = message.payload.path;
+						document.getElementById("path").value = settings.path;
+					}
+				};
 				init();
 			}
 		</script>
@@ -26,9 +34,10 @@
 				document.getElementById("force").checked = !!settings.forceOut;
 			}
 		</script>
+		<script src="i18n.js"></script>
 	</head>
 	<body>
-		<div class="sdpi-item"><div class="sdpi-item-label">Application</div><input id="path" class="sdpi-item-value" placeholder="C:\\Program Files\\App\\app.exe" oninput="settings.path = this.value; save()" /></div>
+		<div class="sdpi-item"><div class="sdpi-item-label">Application</div><div class="sdpi-item-value" style="display:flex;gap:6px;min-width:0"><input id="path" style="flex:1;min-width:0" placeholder="C:\\Program Files\\App\\app.exe" oninput="settings.path = this.value; save()" /><button type="button" onclick="socket.send(JSON.stringify({ event: 'sendToPlugin', action: actionUuid, context, payload: { browse: true } }))">Browse...</button></div></div>
 		<div class="sdpi-item"><div class="sdpi-item-label">Force close</div><input id="force" type="checkbox" onchange="settings.forceOut = this.checked; save()" /></div>
 
 	</body>

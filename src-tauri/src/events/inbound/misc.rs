@@ -60,14 +60,64 @@ pub async fn switch_profile(event: SwitchProfileEvent) -> Result<(), anyhow::Err
 	Ok(())
 }
 
+/// Stream Dock's `setBackground` / `stopBackground` (device-wide picture sent by a plugin).
+#[derive(Deserialize)]
+pub struct BackgroundPayload {
+	#[serde(default)]
+	pub image: String,
+}
+
+#[derive(Deserialize)]
+pub struct BackgroundEvent {
+	pub device: String,
+	#[serde(default)]
+	pub payload: Option<BackgroundPayload>,
+}
+
+pub async fn set_background(event: BackgroundEvent) -> Result<(), anyhow::Error> {
+	if let Some(payload) = event.payload
+		&& !payload.image.is_empty()
+		&& event.device.starts_with("mb-")
+	{
+		crate::mirabox::set_background(&event.device, &payload.image).await?;
+	}
+	Ok(())
+}
+
+pub async fn stop_background(event: BackgroundEvent) -> Result<(), anyhow::Error> {
+	if event.device.starts_with("mb-") {
+		crate::mirabox::stop_background(&event.device).await;
+	}
+	Ok(())
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 pub struct DeviceBrightnessEvent {
 	action: String,
 	value: u8,
 }
 
+/// The brightness knob. The new value is worked out here, under the settings lock, and not in the window: the window used to receive
+/// "increase by 10", add it to its own copy and send everything back, so turns were lost whenever it was hidden, busy or one turn behind.
 pub async fn device_brightness(event: DeviceBrightnessEvent) -> Result<(), anyhow::Error> {
-	let app_handle = crate::APP_HANDLE.get().unwrap();
-	app_handle.get_webview_window("main").unwrap().emit("device_brightness", event)?;
+	let brightness = {
+		let mut store = crate::store::SETTINGS_MUT.lock().await;
+		let current = store.value.brightness as i32;
+		let step = event.value as i32;
+		let next = match event.action.as_str() {
+			"increase" => current + step,
+			"decrease" => current - step,
+			_ => step,
+		};
+		let next = next.clamp(0, 100) as u8;
+		store.value.brightness = next;
+		store.save()?;
+		next
+	};
+	crate::events::outbound::devices::set_brightness(brightness).await?;
+	// The settings page, when it is open, only has to show the value.
+	if let Some(window) = crate::APP_HANDLE.get().and_then(|handle| handle.get_webview_window("main")) {
+		let _ = window.emit("brightness_changed", brightness);
+	}
 	Ok(())
 }

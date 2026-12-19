@@ -14,26 +14,26 @@
 
 	import { invoke } from "@tauri-apps/api/core";
 	import { listen } from "@tauri-apps/api/event";
-	import { message } from "@tauri-apps/plugin-dialog";
+	import { ask, message } from "$lib/dialog";
 
 	import type { DeviceInfo } from "$lib/DeviceInfo";
 	import { onMount } from "svelte";
 
-	let tab: "general" | "device" | "scenes" | "style" | "advanced" = "general";
+	let tab: "general" | "device" | "style" | "backups" | "advanced" | "debug" | "thanks" = "general";
 	let devices: { [id: string]: DeviceInfo } = {};
 	let deviceId = "";
-	let profiles: string[] = [];
-	let selectedScene = "";
 	async function loadDevices() {
 		devices = await invoke("get_devices");
 		if (!devices[deviceId]) deviceId = Object.keys(devices)[0] ?? "";
-		await loadScenes();
-	}
-	async function loadScenes() {
-		profiles = deviceId ? await invoke("get_profiles", { device: deviceId }) : [];
-		if (!profiles.includes(selectedScene)) selectedScene = "";
 	}
 	$: if (showPopup) loadDevices();
+	let fontList: string[] = [];
+	onMount(async () => {
+		const found: string[] = await invoke("get_fonts");
+		fontList = [...new Set([...found, "Segoe UI"])].sort((a, b) => a.localeCompare(b));
+	});
+	$: if ($settings?.title_font && fontList.length && !fontList.includes($settings.title_font)) fontList = [...fontList, $settings.title_font];
+
 	let logoInput: HTMLInputElement;
 	let logoBusy = false;
 	let logoMessage = "";
@@ -53,44 +53,29 @@
 			});
 			await invoke("set_boot_logo", { id: deviceId, image });
 			logoError = false;
-			logoMessage = "Boot logo sent. Power-cycle the device to see it.";
+			logoMessage = $t("settings.logo_sent");
+			// The device needs a moment to store the picture; refreshing right away would interrupt it.
+			await new Promise((resolve) => setTimeout(resolve, 5000));
+			await invoke("reset_devices", { id: deviceId });
+			logoMessage = $t("settings.logo_done");
 		} catch (error) {
 			logoError = true;
-			logoMessage = `Failed: ${error}`;
+			logoMessage = $t("settings.failed", { error });
 		} finally {
 			logoBusy = false;
 		}
 	}
 
 	$: serial = deviceId.startsWith("mb-") ? deviceId.slice(3) : deviceId;
-	async function addScene() {
-		let n = 1;
-		while (profiles.includes(`Scene ${n}`)) n++;
-		await invoke("set_selected_profile", { device: deviceId, id: `Scene ${n}` });
-		await loadScenes();
-	}
-	async function removeScene() {
-		if (!selectedScene || profiles.length < 2) return;
-		await invoke("delete_profile", { device: deviceId, profile: selectedScene });
-		await loadScenes();
-	}
-	async function renameScene() {
-		if (!selectedScene) return;
-		const name = prompt("Scene name", selectedScene)?.trim();
-		if (!name || name == selectedScene || profiles.includes(name)) return;
-		await invoke("rename_profile", { device: deviceId, oldId: selectedScene, newId: name, retain: false });
-		selectedScene = name;
-		await loadScenes();
-	}
-	async function duplicateScene() {
-		if (!selectedScene) return;
-		let n = 2;
-		while (profiles.includes(`${selectedScene} ${n}`)) n++;
-		await invoke("rename_profile", { device: deviceId, oldId: selectedScene, newId: `${selectedScene} ${n}`, retain: true });
-		await loadScenes();
-	}
-	async function resetDevice(all: boolean) {
+	// Only clears and redraws the screens (nothing is deleted), so there is nothing to confirm.
+	async function refreshDevice(all: boolean) {
 		await invoke("reset_devices", { id: all ? null : deviceId });
+	}
+	async function factoryReset() {
+		const question = $t("settings.factory_question");
+		if (!(await ask(question, { title: $t("settings.factory_reset"), kind: "warning", okLabel: $t("dialog.yes"), cancelLabel: $t("dialog.no") }))) return;
+		await invoke("factory_reset");
+		location.reload();
 	}
 	function setStyle(key: string, toggle: boolean | string) {
 		if (!$settings) return;
@@ -108,21 +93,9 @@
 	let buildInfo: string;
 	(async () => (buildInfo = await invoke("get_build_info")))();
 
-	listen("device_brightness", ({ payload }: { payload: { action: string; value: number } }) => {
-		if (!$settings) return;
-		let value = $settings.brightness;
-		switch (payload.action) {
-			case "increase":
-				value += payload.value;
-				break;
-			case "decrease":
-				value -= payload.value;
-				break;
-			default:
-				value = payload.value;
-				break;
-		}
-		$settings.brightness = Math.max(0, Math.min(100, value));
+	// The knob works the value out in the backend; this only keeps the slider in step with it.
+	listen("brightness_changed", ({ payload }: { payload: number }) => {
+		if ($settings && $settings.brightness != payload) $settings.brightness = payload;
 	});
 
 	async function backupConfig() {
@@ -133,9 +106,15 @@
 	}
 
 	async function restoreConfig() {
-		await message($t("settings.restore_config.prompt"), { title: $t("settings.restore_config.title"), buttons: { ok: $t("dialog.ok") } });
-		await invoke("restore_config_directory");
+		backupError = "";
+		if (!(await ask($t("settings.restore_question"), { title: $t("settings.restore_backup_title"), kind: "warning", okLabel: $t("dialog.yes"), cancelLabel: $t("dialog.no") }))) return;
+		try {
+			await invoke("restore_config_directory");
+		} catch (error) {
+			backupError = `${error}`;
+		}
 	}
+	let backupError = "";
 </script>
 
 <button
@@ -156,11 +135,13 @@
 		<button class="mr-2 my-1 float-right text-xl text-neutral-300" on:click={() => (showPopup = false)} aria-label={$t("settings.close")}>✕</button>
 		<h2 class="m-2 font-semibold text-xl text-neutral-300">{$t("settings.button")}</h2>
 		<div class="flex flex-row mx-2 border-b border-neutral-700">
-			<button class="px-6 py-2 text-sm rounded-t-lg {tab == "general" ? "bg-neutral-700 text-white" : "text-neutral-400 hover:text-neutral-200"}" on:click={() => (tab = "general")}>General</button>
-			<button class="px-6 py-2 text-sm rounded-t-lg {tab == "device" ? "bg-neutral-700 text-white" : "text-neutral-400 hover:text-neutral-200"}" on:click={() => (tab = "device")}>Device</button>
-			<button class="px-6 py-2 text-sm rounded-t-lg {tab == "scenes" ? "bg-neutral-700 text-white" : "text-neutral-400 hover:text-neutral-200"}" on:click={() => (tab = "scenes")}>Scenes</button>
-			<button class="px-6 py-2 text-sm rounded-t-lg {tab == "style" ? "bg-neutral-700 text-white" : "text-neutral-400 hover:text-neutral-200"}" on:click={() => (tab = "style")}>Style</button>
-			<button class="px-6 py-2 text-sm rounded-t-lg {tab == "advanced" ? "bg-neutral-700 text-white" : "text-neutral-400 hover:text-neutral-200"}" on:click={() => (tab = "advanced")}>Advanced</button>
+			<button class="px-4 py-2 text-sm rounded-t-lg {tab == "general" ? "bg-neutral-700 text-white" : "text-neutral-400 hover:text-neutral-200"}" on:click={() => (tab = "general")}>{$t("settings.general")}</button>
+			<button class="px-4 py-2 text-sm rounded-t-lg {tab == "device" ? "bg-neutral-700 text-white" : "text-neutral-400 hover:text-neutral-200"}" on:click={() => (tab = "device")}>{$t("device_selector.device")}</button>
+			<button class="px-4 py-2 text-sm rounded-t-lg {tab == "style" ? "bg-neutral-700 text-white" : "text-neutral-400 hover:text-neutral-200"}" on:click={() => (tab = "style")}>{$t("settings.style")}</button>
+			<button class="px-4 py-2 text-sm rounded-t-lg {tab == "backups" ? "bg-neutral-700 text-white" : "text-neutral-400 hover:text-neutral-200"}" on:click={() => (tab = "backups")}>{$t("settings.backups")}</button>
+			<button class="px-4 py-2 text-sm rounded-t-lg {tab == "advanced" ? "bg-neutral-700 text-white" : "text-neutral-400 hover:text-neutral-200"}" on:click={() => (tab = "advanced")}>{$t("settings.advanced")}</button>
+			<button class="px-4 py-2 text-sm rounded-t-lg {tab == "debug" ? "bg-neutral-700 text-white" : "text-neutral-400 hover:text-neutral-200"}" on:click={() => (tab = "debug")}>{$t("settings.debug")}</button>
+			<button class="px-4 py-2 text-sm rounded-t-lg {tab == "thanks" ? "bg-neutral-700 text-white" : "text-neutral-400 hover:text-neutral-200"}" on:click={() => (tab = "thanks")}>{$t("settings.thanks")}</button>
 		</div>
 	</svelte:fragment>
 
@@ -168,9 +149,9 @@
 		<div class="flex flex-col items-center mt-4 mx-auto w-[360px] space-y-3 text-sm text-neutral-300">
 		{#if tab == "general"}
 			<div class="flex flex-row items-center space-x-2 w-full justify-center">
-				<span class="text-neutral-400">Software version:</span>
+				<span class="text-neutral-400">{$t("settings.software_version")}</span>
 				<span>{buildInfo?.match(/v([\d.]+)/)?.[1] ?? ""}</span>
-				<button class="px-3 py-1.5 text-sm text-neutral-200 bg-neutral-700 hover:bg-neutral-600 border border-neutral-600 rounded-lg transition-colors" on:click={() => invoke("open_url", { url: "https://github.com/x225franc/OpenStreamDock/releases" })}>Check for updates...</button>
+				<button class="px-3 py-1.5 text-sm text-neutral-200 bg-neutral-700 hover:bg-neutral-600 border border-neutral-600 rounded-lg transition-colors" on:click={() => invoke("open_url", { url: "https://github.com/x225franc/OpenStreamDock/releases" })}>{$t("settings.check_for_updates")}</button>
 			</div>
 			<div class="flex flex-row items-center space-x-2">
 				<label for="settings-language" class="text-neutral-400">{$t("settings.language")}</label>
@@ -182,20 +163,21 @@
 					</select>
 				</div>
 			</div>
-			<label class="flex items-center space-x-2 self-start"><input type="checkbox" bind:checked={$settings.autolaunch} /><span>Power on (launch at startup)</span></label>
-			<label class="flex items-center space-x-2 self-start"><input type="checkbox" bind:checked={$settings.always_on_top} /><span>Always on top</span></label>
-			<label class="flex items-center space-x-2 self-start ml-6"><input type="checkbox" bind:checked={$settings.background} /><span>Minimize (keep running in the background)</span></label>
-			<button class="w-full px-3 py-1.5 text-sm text-neutral-200 bg-neutral-700 hover:bg-neutral-600 border border-neutral-600 rounded-lg transition-colors" on:click={() => invoke("open_url", { url: "https://github.com/x225franc/OpenStreamDock#readme" })}>User Guide</button>
-			<button class="w-full px-3 py-1.5 text-sm text-neutral-200 bg-neutral-700 hover:bg-neutral-600 border border-neutral-600 rounded-lg transition-colors" on:click={() => resetDevice(false)}>Reset the current device</button>
-			<button class="w-full px-3 py-1.5 text-sm text-neutral-200 bg-neutral-700 hover:bg-neutral-600 border border-neutral-600 rounded-lg transition-colors" on:click={() => invoke("open_config_directory")}>Open application folder</button>
-			<button class="w-full px-3 py-1.5 text-sm text-neutral-200 bg-neutral-700 hover:bg-neutral-600 border border-neutral-600 rounded-lg transition-colors" on:click={() => resetDevice(true)}>Reset all devices</button>
-			<label class="flex items-center space-x-2 self-start"><input type="checkbox" bind:checked={$settings.updatecheck} /><span>Automatically detect and prompt (updates)</span></label>
+			<label class="flex items-center space-x-2 self-start"><input type="checkbox" bind:checked={$settings.autolaunch} /><span>{$t("settings.power_on_launch_at_startup")}</span></label>
+			<label class="flex items-center space-x-2 self-start"><input type="checkbox" bind:checked={$settings.always_on_top} /><span>{$t("settings.always_on_top")}</span></label>
+			<label class="flex items-center space-x-2 self-start ml-6"><input type="checkbox" bind:checked={$settings.background} /><span>{$t("settings.minimize_keep_running_in_the_background")}</span></label>
+			<button class="w-full px-3 py-1.5 text-sm text-neutral-200 bg-neutral-700 hover:bg-neutral-600 border border-neutral-600 rounded-lg transition-colors" on:click={() => invoke("open_url", { url: "https://github.com/x225franc/OpenStreamDock#readme" })}>{$t("settings.user_guide")}</button>
+			<button class="w-full px-3 py-1.5 text-sm text-neutral-200 bg-neutral-700 hover:bg-neutral-600 border border-neutral-600 rounded-lg transition-colors" on:click={() => refreshDevice(false)}>{$t("settings.refresh_the_current_device")}</button>
+			<button class="w-full px-3 py-1.5 text-sm text-neutral-200 bg-neutral-700 hover:bg-neutral-600 border border-neutral-600 rounded-lg transition-colors" on:click={() => invoke("open_config_directory")}>{$t("settings.open_application_folder")}</button>
+			<button class="w-full px-3 py-1.5 text-sm text-neutral-200 bg-neutral-700 hover:bg-neutral-600 border border-neutral-600 rounded-lg transition-colors" on:click={() => refreshDevice(true)}>{$t("settings.refresh_all_devices")}</button>
+			<button class="w-full px-3 py-1.5 text-sm text-red-200 bg-red-950/40 hover:bg-red-900/50 border border-red-900/70 rounded-lg transition-colors" on:click={factoryReset}>{$t("settings.restore_factory_settings")}</button>
+			<label class="flex items-center space-x-2 self-start"><input type="checkbox" bind:checked={$settings.updatecheck} /><span>{$t("settings.automatically_detect_and_prompt_updates")}</span></label>
 		{:else if tab == "device"}
 			<div class="flex flex-col w-full max-w-[560px] mx-auto space-y-4">
 				<div class="flex items-center justify-between px-4 py-3 bg-neutral-900 border border-neutral-700 rounded-xl">
 					<div class="flex flex-col">
 						{#if Object.keys(devices).length > 1}
-							<div class="select-wrapper"><select class="font-semibold" bind:value={deviceId} on:change={loadScenes}>{#each Object.values(devices) as d}<option value={d.id}>{d.name}</option>{/each}</select></div>
+							<div class="select-wrapper"><select class="font-semibold" bind:value={deviceId}>{#each Object.values(devices) as d}<option value={d.id}>{d.name}</option>{/each}</select></div>
 						{:else}
 							<span class="font-semibold text-neutral-100">{devices[deviceId]?.name ?? "No device connected"}</span>
 						{/if}
@@ -205,38 +187,47 @@
 				</div>
 
 				<div class="flex flex-col bg-neutral-900 border border-neutral-700 rounded-xl divide-y divide-neutral-800">
-					<div class="px-4 py-2 text-xs font-semibold tracking-wide uppercase text-neutral-500">Display</div>
+					<div class="px-4 py-2 text-xs font-semibold tracking-wide uppercase text-neutral-500">{$t("settings.display")}</div>
 					<div class="flex items-center justify-between px-4 py-3">
-						<span>Brightness</span>
+						<span>{$t("settings.brightness_2")}</span>
 						<div class="flex items-center space-x-3 w-64"><input type="range" min="0" max="100" bind:value={$settings.brightness} class="grow" /><span class="w-10 text-right tabular-nums text-neutral-300">{$settings.brightness}%</span></div>
 					</div>
 					<div class="flex items-center justify-between px-4 py-3">
-						<span>Rotation</span>
+						<div class="flex flex-col pr-4">
+							<span>{$t("settings.knob_compensation")}</span>
+							<span class="text-xs text-neutral-500">{$t("settings.the_device_drops_knob_turns_when")}</span>
+						</div>
+						<div class="select-wrapper"><select class="w-auto pr-8!" bind:value={$settings.knob_boost}>
+							<option value={1}>{$t("settings.off_exact")}</option><option value={2}>×2</option><option value={3}>×3</option><option value={4}>×4</option><option value={5}>×5</option>
+						</select></div>
+					</div>
+					<div class="flex items-center justify-between px-4 py-3">
+						<span>{$t("settings.rotation_2")}</span>
 						<div class="select-wrapper"><select class="w-auto pr-8!" bind:value={$settings.rotation}>
-							<option value={0}>Default</option><option value={90}>90°</option><option value={180}>180°</option><option value={270}>270°</option>
+							<option value={0}>{$t("settings.default")}</option><option value={90}>90°</option><option value={180}>180°</option><option value={270}>270°</option>
 						</select></div>
 					</div>
 				</div>
 
 				<div class="flex flex-col bg-neutral-900 border border-neutral-700 rounded-xl divide-y divide-neutral-800">
-					<div class="px-4 py-2 text-xs font-semibold tracking-wide uppercase text-neutral-500">Power</div>
+					<div class="px-4 py-2 text-xs font-semibold tracking-wide uppercase text-neutral-500">{$t("settings.power")}</div>
 					<div class="flex items-center justify-between px-4 py-3">
-						<span>Turn the screens off after</span>
+						<span>{$t("settings.turn_the_screens_off_after")}</span>
 						<div class="select-wrapper"><select class="w-auto pr-8!" bind:value={$settings.sleep_timeout_minutes}>
-							<option value={0}>Never</option><option value={1}>1 minute</option><option value={5}>5 minutes</option><option value={10}>10 minutes</option><option value={30}>30 minutes</option><option value={60}>60 minutes</option>
+							<option value={0}>{$t("settings.never")}</option><option value={1}>{$t("settings.1_minute")}</option><option value={5}>{$t("settings.5_minutes")}</option><option value={10}>{$t("settings.10_minutes")}</option><option value={30}>{$t("settings.30_minutes")}</option><option value={60}>{$t("settings.60_minutes")}</option>
 						</select></div>
 					</div>
 					<label class="flex items-center justify-between px-4 py-3 cursor-pointer">
-						<span>Turn the screens off when the computer is locked</span>
+						<span>{$t("settings.turn_the_screens_off_when_the")}</span>
 						<span class="relative inline-flex"><input type="checkbox" class="sr-only peer" bind:checked={$settings.sleep_when_computer_locked} />
 							<span class="w-10 h-5 bg-neutral-600 rounded-full peer-checked:bg-blue-600 transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:w-4 after:h-4 after:bg-white after:rounded-full after:transition-all peer-checked:after:translate-x-5"></span></span>
 					</label>
 				</div>
 
 				<div class="flex flex-col bg-neutral-900 border border-neutral-700 rounded-xl divide-y divide-neutral-800">
-					<div class="px-4 py-2 text-xs font-semibold tracking-wide uppercase text-neutral-500">Startup</div>
+					<div class="px-4 py-2 text-xs font-semibold tracking-wide uppercase text-neutral-500">{$t("settings.startup")}</div>
 					<div class="flex items-center justify-between px-4 py-3">
-						<div class="flex flex-col"><span>Boot logo</span><span class="text-xs text-neutral-500">Image shown on the screens at power-up (320 × 240). Larger pictures are cropped and scaled automatically.</span>
+						<div class="flex flex-col"><span>{$t("settings.boot_logo")}</span><span class="text-xs text-neutral-500">{$t("settings.image_shown_on_the_screens_at")}</span>
 							{#if logoMessage}<span class="text-xs" class:text-green-400={!logoError} class:text-red-400={logoError}>{logoMessage}</span>{/if}</div>
 						<input type="file" accept="image/*" class="hidden" bind:this={logoInput} on:change={chooseLogo} />
 						<button
@@ -249,49 +240,37 @@
 					</div>
 				</div>
 
-				{#if deviceId.startsWith("mb-")}
-					<div class="flex flex-col bg-neutral-900 border border-neutral-700 rounded-xl divide-y divide-neutral-800">
-						<div class="px-4 py-2 text-xs font-semibold tracking-wide uppercase text-neutral-500">Diagnostics</div>
-						<div class="flex items-center justify-between px-4 py-3">
-							<div class="flex flex-col"><span>Key image test</span><span class="text-xs text-neutral-500">Draws a test pattern on the 6 keys, each at a different size (60, 64, 72, 80, 85, 96). Change the page to restore your icons.</span></div>
-							<button class="px-3 py-1.5 text-sm text-neutral-200 bg-neutral-700 border border-neutral-600 rounded-lg hover:bg-neutral-600" on:click={() => invoke("key_image_test", { id: deviceId })}>Run</button>
-						</div>
+
+				<div class="flex flex-col bg-neutral-900 border border-neutral-700 rounded-xl divide-y divide-neutral-800">
+					<div class="px-4 py-2 text-xs font-semibold tracking-wide uppercase text-neutral-400">{$t("settings.refresh")}</div>
+					<div class="flex items-center justify-between px-4 py-3">
+						<div class="flex flex-col"><span>{$t("settings.refresh_this_device")}</span><span class="text-xs text-neutral-500">{$t("settings.clears_and_redraws_its_screens_nothing")}</span></div>
+						<button class="px-3 py-1.5 text-sm text-neutral-200 bg-neutral-700 hover:bg-neutral-600 border border-neutral-600 rounded-lg transition-colors" on:click={() => refreshDevice(false)}>{$t("settings.refresh")}</button>
 					</div>
-				{/if}
+				</div>
 
 				<div class="flex flex-col bg-neutral-900 border border-red-900/60 rounded-xl divide-y divide-neutral-800">
-					<div class="px-4 py-2 text-xs font-semibold tracking-wide uppercase text-red-400/80">Reset</div>
+					<div class="px-4 py-2 text-xs font-semibold tracking-wide uppercase text-red-400/80">{$t("settings.factory_reset")}</div>
 					<div class="flex items-center justify-between px-4 py-3">
-						<div class="flex flex-col"><span>Reset this device</span><span class="text-xs text-neutral-500">Removes its profiles and actions</span></div>
-						<button class="px-3 py-1.5 text-sm text-red-200 bg-red-950/40 hover:bg-red-900/50 border border-red-900/70 rounded-lg transition-colors" on:click={() => resetDevice(false)}>Reset</button>
+						<div class="flex flex-col"><span>{$t("settings.restore_factory_settings")}</span><span class="text-xs text-neutral-500">{$t("settings.deletes_every_profile_and_image_restores")}</span></div>
+						<button class="px-3 py-1.5 text-sm text-red-200 bg-red-950/40 hover:bg-red-900/50 border border-red-900/70 rounded-lg transition-colors" on:click={factoryReset}>{$t("settings.restore")}</button>
 					</div>
-				</div>
-			</div>
-		{:else if tab == "scenes"}
-			<div class="flex flex-col w-[320px] h-[300px] border border-neutral-700 rounded-lg overflow-hidden">
-				<div class="grow overflow-auto">
-					{#each profiles as name}
-						<button class="block w-full text-left px-3 py-2 {selectedScene == name ? "bg-neutral-600" : "bg-neutral-700/40 hover:bg-neutral-700"}" on:click={() => (selectedScene = name)}>≡&nbsp; {name}</button>
-					{/each}
-				</div>
-				<div class="flex flex-row space-x-1 p-1 border-t border-neutral-700 bg-neutral-800">
-					<button class="px-3 py-1.5 text-sm text-neutral-200 bg-neutral-700 hover:bg-neutral-600 border border-neutral-600 rounded-lg transition-colors" on:click={addScene} title="Add">＋</button>
-					<button class="px-3 py-1.5 text-sm text-neutral-200 bg-neutral-700 hover:bg-neutral-600 border border-neutral-600 rounded-lg transition-colors" on:click={removeScene} title="Remove">－</button>
-					<span class="grow"></span>
-					<button class="px-3 py-1.5 text-sm text-neutral-200 bg-neutral-700 hover:bg-neutral-600 border border-neutral-600 rounded-lg transition-colors" on:click={duplicateScene} title="Duplicate">⧉</button>
-					<button class="px-3 py-1.5 text-sm text-neutral-200 bg-neutral-700 hover:bg-neutral-600 border border-neutral-600 rounded-lg transition-colors" on:click={renameScene} title="Rename">✎</button>
 				</div>
 			</div>
 		{:else if tab == "style"}
 			<div class="flex flex-col space-y-3 w-full">
-				<span class="text-neutral-400">Global Font Settings:</span>
-				<label class="flex items-center space-x-2"><input type="checkbox" bind:checked={$settings.title_hidden} /><span>Do Not Show Title</span></label>
+				<span class="text-neutral-400">{$t("settings.global_font_settings")}</span>
+				<label class="flex items-center space-x-2"><input type="checkbox" bind:checked={$settings.title_hidden} /><span>{$t("settings.do_not_show_title")}</span></label>
 				<div class="flex space-x-1">
 					{#each [["top","Top"],["middle","Middle"],["bottom","Bottom"]] as [v, l]}
 						<button class="px-3 py-1 rounded {$settings.title_position == v ? "bg-blue-600 text-white" : "bg-neutral-700"}" on:click={() => setStyle('title_position', v)}>{l}</button>
 					{/each}
 				</div>
-				<input class="w-full" bind:value={$settings.title_font} placeholder="Font" />
+				<div class="select-wrapper">
+					<select class="w-full" bind:value={$settings.title_font}>
+						{#each fontList as font}<option value={font} style="font-family:{font}">{font}</option>{/each}
+					</select>
+				</div>
 				<div class="flex items-center space-x-2">
 					<input type="number" min="6" max="40" class="w-16 px-1" bind:value={$settings.title_size} /><span>pt</span>
 					<button class="px-3 py-1 rounded font-bold {$settings.title_bold ? "bg-blue-600" : "bg-neutral-700"}" on:click={() => setStyle('title_bold', true)}>B</button>
@@ -302,11 +281,86 @@
 				<div class="relative w-24 h-24 rounded-2xl bg-blue-700 border border-neutral-600 self-center">
 					{#if !$settings.title_hidden}
 						<span class="absolute inset-x-0 text-center {$settings.title_position == "top" ? "top-1" : $settings.title_position == "middle" ? "top-1/2 -translate-y-1/2" : "bottom-1"}"
-							style="font-family:{$settings.title_font};font-size:{$settings.title_size}px;font-weight:{$settings.title_bold ? 700 : 400};font-style:{$settings.title_italic ? "italic" : "normal"};text-decoration:{$settings.title_underline ? "underline" : "none"};color:{$settings.title_color}">Preview</span>
+							style="font-family:{$settings.title_font};font-size:{$settings.title_size}px;font-weight:{$settings.title_bold ? 700 : 400};font-style:{$settings.title_italic ? "italic" : "normal"};text-decoration:{$settings.title_underline ? "underline" : "none"};color:{$settings.title_color}">{$t("settings.preview")}</span>
 					{/if}
 				</div>
-				<button class="px-3 py-1.5 text-sm text-neutral-200 bg-neutral-700 hover:bg-neutral-600 border border-neutral-600 rounded-lg transition-colors" on:click={restoreStyle}>Restore</button>
-				<span class="text-xs text-neutral-500">Settings are saved; applying them to the key images is not implemented yet.</span>
+				<button class="px-3 py-1.5 text-sm text-neutral-200 bg-neutral-700 hover:bg-neutral-600 border border-neutral-600 rounded-lg transition-colors" on:click={restoreStyle}>{$t("settings.restore")}</button>
+				<span class="text-xs text-neutral-500">{$t("settings.applies_to_every_key_title_except")}</span>
+			</div>
+		{:else if tab == "backups"}
+			<div class="flex flex-col w-full space-y-3">
+				<div class="flex flex-col bg-neutral-900 border border-neutral-700 rounded-xl divide-y divide-neutral-800">
+					<div class="px-4 py-2 text-xs font-semibold tracking-wide uppercase text-neutral-400">{$t("settings.backup_restore")}</div>
+					<div class="flex items-center justify-between px-4 py-3">
+						<div class="flex flex-col"><span>{$t("settings.backup")}</span><span class="text-xs text-neutral-500">{$t("settings.saves_your_profiles_images_and_settings")}</span></div>
+						<button class="px-3 py-1.5 text-sm text-neutral-200 bg-neutral-700 hover:bg-neutral-600 border border-neutral-600 rounded-lg transition-colors" on:click={backupConfig}><span class="flex items-center"><ClockCounterClockwise class="mr-1" />{$t("settings.backup")}</span></button>
+					</div>
+					<div class="flex items-center justify-between px-4 py-3">
+						<div class="flex flex-col"><span>{$t("settings.restore")}</span><span class="text-xs text-neutral-500">{$t("settings.replaces_everything_with_a_backup_file")}</span>{#if backupError}<span class="text-xs text-red-300">{backupError}</span>{/if}</div>
+						<button class="px-3 py-1.5 text-sm text-neutral-200 bg-neutral-700 hover:bg-neutral-600 border border-neutral-600 rounded-lg transition-colors" on:click={restoreConfig}><span class="flex items-center"><ClockClockwise class="mr-1" />{$t("settings.restore")}</span></button>
+					</div>
+				</div>
+				<div class="flex flex-col bg-neutral-900 border border-neutral-700 rounded-xl divide-y divide-neutral-800">
+					<div class="px-4 py-2 text-xs font-semibold tracking-wide uppercase text-neutral-400">{$t("settings.folders")}</div>
+					<div class="flex items-center justify-between px-4 py-3">
+						<div class="flex flex-col"><span>{$t("settings.configuration_folder")}</span><span class="text-xs text-neutral-500">{$t("settings.profiles_images_plugins_and_settings")}</span></div>
+						<button class="px-3 py-1.5 text-sm text-neutral-200 bg-neutral-700 hover:bg-neutral-600 border border-neutral-600 rounded-lg transition-colors" on:click={() => invoke("open_config_directory")}><span class="flex items-center"><Gear class="mr-1" />{$t("settings.open")}</span></button>
+					</div>
+					<div class="flex items-center justify-between px-4 py-3">
+						<div class="flex flex-col"><span>{$t("settings.logs_folder")}</span><span class="text-xs text-neutral-500">{$t("settings.useful_when_reporting_a_problem")}</span></div>
+						<button class="px-3 py-1.5 text-sm text-neutral-200 bg-neutral-700 hover:bg-neutral-600 border border-neutral-600 rounded-lg transition-colors" on:click={() => invoke("open_log_directory")}><span class="flex items-center"><Scroll class="mr-1" />{$t("settings.open")}</span></button>
+					</div>
+				</div>
+			</div>
+		{:else if tab == "debug"}
+			<div class="flex flex-col w-full space-y-3">
+				{#if deviceId.startsWith("mb-")}
+					<div class="flex flex-col bg-neutral-900 border border-neutral-700 rounded-xl divide-y divide-neutral-800">
+						<div class="px-4 py-2 text-xs font-semibold tracking-wide uppercase text-neutral-500">{$t("settings.diagnostics")}</div>
+						<div class="flex items-center justify-between px-4 py-3">
+							<div class="flex flex-col"><span>{$t("settings.key_image_test")}</span><span class="text-xs text-neutral-500">{$t("settings.draws_a_test_pattern_on_the")}</span></div>
+							<button class="px-3 py-1.5 text-sm text-neutral-200 bg-neutral-700 border border-neutral-600 rounded-lg hover:bg-neutral-600" on:click={() => invoke("key_image_test", { id: deviceId })}>{$t("settings.run")}</button>
+						</div>
+					</div>
+				{/if}
+				<div class="flex flex-col bg-neutral-900 border border-neutral-700 rounded-xl">
+					<div class="px-4 py-2 text-xs font-semibold tracking-wide uppercase text-neutral-400">{$t("settings.build_information")}</div>
+					<div class="px-4 py-3 text-xs text-neutral-400 break-words">{@html buildInfo}</div>
+				</div>
+			</div>
+		{:else if tab == "thanks"}
+			<div class="flex flex-col w-full space-y-3">
+				<div class="flex flex-col bg-neutral-900 border border-neutral-700 rounded-xl divide-y divide-neutral-800">
+					<div class="px-4 py-2 text-xs font-semibold tracking-wide uppercase text-neutral-400">{$t("settings.authors")}</div>
+					<div class="flex items-center justify-between px-4 py-3">
+						<div class="flex flex-col"><span>Alpha Malick DIAWARA</span><span class="text-xs text-neutral-500">{$t("settings.author_of_openstreamdock")}</span></div>
+						<button on:click={() => invoke("open_url", { url: "https://github.com/x225franc" })} class="underline text-neutral-300">x225franc</button>
+					</div>
+					<div class="flex items-center justify-between px-4 py-3">
+						<div class="flex flex-col"><span>Claude (Anthropic)</span><span class="text-xs text-neutral-500">{$t("settings.co_author_of_openstreamdock")}</span></div>
+						<button on:click={() => invoke("open_url", { url: "https://claude.com/claude-code" })} class="underline text-neutral-300">Claude Code</button>
+					</div>
+					<div class="flex items-center justify-between px-4 py-3">
+						<div class="flex flex-col"><span>Aman Khanna</span><span class="text-xs text-neutral-500">{$t("settings.original_author_of_opendeck_which_openstreamdock")}</span></div>
+						<button on:click={() => invoke("open_url", { url: "https://github.com/nekename/OpenDeck" })} class="underline text-neutral-300">nekename</button>
+					</div>
+				</div>
+				<div class="flex flex-col bg-neutral-900 border border-neutral-700 rounded-xl">
+					<div class="px-4 py-2 text-xs font-semibold tracking-wide uppercase text-neutral-400">{$t("settings.thanks")}</div>
+					<div class="flex flex-row items-center px-4 py-3 text-sm text-neutral-300">
+						<span class="mr-1">
+							{$t("settings.footer.1")}
+							<button on:click={() => invoke("open_url", { url: "https://github.com/x225franc/OpenStreamDock" })} class="underline">{$t("settings.footer.2")}</button>
+						</span>
+						<Star weight="fill" fill="yellow" />
+						<span class="mx-1">
+							{$t("settings.footer.3")}
+							<button on:click={() => invoke("open_url", { url: "https://github.com/nekename/OpenDeck" })} class="underline">{$t("settings.footer.4")}</button>
+						</span>
+						<Heart weight="fill" fill="fuchsia" />
+						<span class="ml-1">{$t("settings.footer.5")}</span>
+					</div>
+				</div>
 			</div>
 		{:else}
 			<label class="flex items-center space-x-2 self-start"><input type="checkbox" bind:checked={$settings.developer} /><span>{$t("settings.developer")}</span></label>
@@ -318,56 +372,4 @@
 		</div>
 	{/if}
 
-	<div class="ml-2">
-		<div class="flex flex-row my-3 space-x-2">
-			<button
-				class="flex flex-row items-center px-2 py-1 text-sm text-neutral-300 bg-neutral-700 hover:bg-neutral-600 transition-colors border border-neutral-600 rounded-lg"
-				on:click={() => backupConfig()}
-			>
-				<ClockCounterClockwise class="mr-1" />
-				{$t("settings.backup_config.button")}
-			</button>
-			<button
-				class="flex flex-row items-center px-2 py-1 text-sm text-neutral-300 bg-neutral-700 hover:bg-neutral-600 transition-colors border border-neutral-600 rounded-lg"
-				on:click={() => restoreConfig()}
-			>
-				<ClockClockwise class="mr-1" />
-				{$t("settings.restore_config.button")}
-			</button>
-			<button
-				class="flex flex-row items-center px-2 py-1 text-sm text-neutral-300 bg-neutral-700 hover:bg-neutral-600 transition-colors border border-neutral-600 rounded-lg"
-				on:click={() => invoke("open_config_directory")}
-			>
-				<Gear class="mr-1" />
-				{$t("settings.open_config")}
-			</button>
-			<button
-				class="flex flex-row items-center px-2 py-1 text-sm text-neutral-300 bg-neutral-700 hover:bg-neutral-600 transition-colors border border-neutral-600 rounded-lg"
-				on:click={() => invoke("open_log_directory")}
-			>
-				<Scroll class="mr-1" />
-				{$t("settings.open_logs")}
-			</button>
-		</div>
-
-		<span class="text-xs text-neutral-400">
-			{@html buildInfo}
-		</span>
-	</div>
-
-	<svelte:fragment slot="footer">
-		<div class="flex flex-row items-center mt-4 text-sm text-neutral-400">
-			<span class="mr-1">
-				{$t("settings.footer.1")}
-				<button on:click={() => invoke("open_url", { url: "https://github.com/x225franc/OpenStreamDock" })} class="underline">{$t("settings.footer.2")}</button>
-			</span>
-			<Star weight="fill" fill="yellow" />
-			<span class="mx-1">
-				{$t("settings.footer.3")}
-				<button on:click={() => invoke("open_url", { url: "https://github.com/nekename/OpenDeck" })} class="underline">{$t("settings.footer.4")}</button>
-			</span>
-			<Heart weight="fill" fill="fuchsia" />
-			<span class="ml-1">{$t("settings.footer.5")}</span>
-		</div>
-	</svelte:fragment>
 </Popup>

@@ -1,0 +1,176 @@
+{
+	"Name": "OpenDeck Starter Pack",
+	"Description": "OpenDeck starter pack plugin",
+	"com.hotspot.streamdock.soundboard.playaudio": {
+		"Name": "Lire un son",
+		"Tooltip": "Joue un extrait sonore, un effet audio ou de la musique"
+	},
+	"com.hotspot.streamdock.soundboard.stopaudioplay": {
+		"Name": "Arrêter l'audio",
+		"Tooltip": "Arrête toute la lecture du Soundboard"
+	},
+	"com.hotspot.streamdock.multiactions.delay": {
+		"Name": "Délai",
+		"Tooltip": "Attend avant l'action suivante d'une Multi Action"
+	},
+	"com.hotspot.streamdock.system.super.hotkey": {
+		"Name": "Super raccourcis",
+		"Tooltip": "Envoie un raccourci clavier"
+	},
+	"com.hotspot.streamdock.mouse.event": {
+		"Name": "Évènement souris",
+		"Tooltip": "Clique, déplace, fait défiler ou glisse la souris"
+	},
+	"com.hotspot.streamdock.system.password": {
+		"Name": "Mot de passe",
+		"Tooltip": "Saisit un mot de passe enregistré"
+	},
+	"com.hotspot.streamdock.system.close": {
+		"Name": "Fermer",
+		"Tooltip": "Ferme une application"
+	},
+	"com.hotspot.streamdock.system.openApps": {
+		"Name": "Applications",
+		"Tooltip": "Ouvre une de vos applications enregistrées"
+	},
+	"com.hotspot.streamdock.system.hotkey": {
+		"Name": "Raccourci",
+		"Tooltip": "Envoie un raccourci clavier"
+	},
+	"com.hotspot.streamdock.system.hotkeySwitch": {
+		"Name": "Raccourci alterné",
+		"Tooltip": "Alterne entre deux raccourcis clavier"
+	},
+	"com.hotspot.streamdock.system.text": {
+		"Name": "Texte",
+		"Tooltip": "Saisit un texte, avec Entrée si vous le souhaitez"
+	},
+	"com.hotspot.streamdock.system.website": {
+		"Name": "Site web",
+		"Tooltip": "Ouvre un site web"
+	},
+	"com.hotspot.streamdock.system.open": {
+		"Name": "Ouvrir",
+		"Tooltip": "Ouvre un fichier, un dossier ou une application"
+	},
+	"com.amansprojects.starterpack.runcommand": {
+		"Name": "Exécuter une commande",
+		"Tooltip": "Exécute une commande"
+	},
+	"com.amansprojects.starterpack.openurl": {
+		"Name": "Ouvrir une URL",
+		"Tooltip": "Ouvre une adresse web"
+	},
+	"com.amansprojects.starterpack.inputsimulation": {
+		"Name": "Simuler une saisie",
+		"Tooltip": "Simule une saisie à la souris ou au clavier"
+	},
+	"com.amansprojects.starterpack.switchprofile": {
+		"Name": "Changer de profil",
+		"Tooltip": "Change le profil sélectionné"
+	},
+	"com.amansprojects.starterpack.devicebrightness": {
+		"Name": "Luminosité de l'appareil",
+		"Tooltip": "Change la luminosité de l'appareil"
+	},
+	"com.amansprojects.starterpack.systemvolume": {
+		"Name": "Volume système",
+		"Tooltip": "Tournez pour changer le volume, appuyez pour couper le son"
+	},
+	"com.amansprojects.starterpack.multimedia": {
+		"Name": "Multimédia",
+		"Tooltip": "Appuyez pour lecture/pause, tournez pour piste précédente/suivante"
+	},
+	"com.hotspot.streamdock.quicktool.calculator": {
+		"Name": "Calculatrice",
+		"Tooltip": "Ouvre la calculatrice"
+	},
+	"com.hotspot.streamdock.hotkey.quicktool.emoticons": {
+		"Name": "Émoticônes",
+		"Tooltip": "Ouvre les émoticônes"
+	},
+	"com.hotspot.streamdock.quicktool.mail": {
+		"Name": "Courrier",
+		"Tooltip": "Ouvre l'application de courrier"
+	},
+	"com.hotspot.streamdock.quicktool.music": {
+		"Name": "Musique",
+		"Tooltip": "Lance la musique"
+	},
+	"com.hotspot.streamdock.quicktool.homepage": {
+		"Name": "Page d'accueil",
+		"Tooltip": "Ouvre la page d'accueil"
+	},
+	"com.hotspot.streamdock.hotkey.quicktool.notification": {
+		"Name": "Notifications",
+		"Tooltip": "Ouvre les notifications"
+	},
+	"com.hotspot.streamdock.hotkey.quicktool.taskmanager": {
+		"Name": "Gestionnaire des tâches",
+		"Tooltip": "Ouvre le gestionnaire des tâches"
+	},
+	"com.hotspot.streamdock.quicktool.controlpanel": {
+		"Name": "Panneau de configuration",
+		"Tooltip": "Ouvre le Panneau de configuration"
+	},
+	"com.hotspot.streamdock.hotkey.quicktool.searchbar": {
+		"Name": "Barre de recherche",
+		"Tooltip": "Ouvre la barre de recherche"
+	},
+	"com.hotspot.streamdock.quickcontrol.sleep": {
+		"Name": "Veille",
+		"Tooltip": "Met le PC en veille, ou en veille prolongée si le PC la gère"
+	},
+	"com.hotspot.streamdock.quickcontrol.microphone": {
+		"Name": "Microphone",
+		"Tooltip": "Coupe ou rétablit le microphone"
+	},
+	"com.hotspot.streamdock.hotkey.quickcontrol.switchscreen": {
+		"Name": "Changer d'écran",
+		"Tooltip": "Change le mode d'affichage des écrans"
+	},
+	"com.hotspot.streamdock.hotkey.quickcontrol.speechrecognition": {
+		"Name": "Reconnaissance vocale",
+		"Tooltip": "Active la reconnaissance vocale"
+	},
+	"com.hotspot.streamdock.hotkey.quickcontrol.displaydesktop": {
+		"Name": "Afficher le bureau",
+		"Tooltip": "Affiche le bureau"
+	},
+	"com.hotspot.streamdock.hotkey.quickcontrol.mute": {
+		"Name": "Muet",
+		"Tooltip": "Coupe le son"
+	},
+	"com.hotspot.streamdock.hotkey.quickcontrol.volumedown": {
+		"Name": "Baisser le volume",
+		"Tooltip": "Baisse le volume"
+	},
+	"com.hotspot.streamdock.hotkey.quickcontrol.volumeup": {
+		"Name": "Augmenter le volume",
+		"Tooltip": "Augmente le volume"
+	},
+	"com.hotspot.streamdock.hotkey.browser.back": {
+		"Name": "Précédent",
+		"Tooltip": "Revient à la page précédente"
+	},
+	"com.hotspot.streamdock.hotkey.browser.forward": {
+		"Name": "Suivant",
+		"Tooltip": "Va à la page suivante"
+	},
+	"com.hotspot.streamdock.hotkey.browser.refresh": {
+		"Name": "Actualiser",
+		"Tooltip": "Actualise la page"
+	},
+	"com.hotspot.streamdock.hotkey.browser.collect": {
+		"Name": "Favori",
+		"Tooltip": "Ajoute la page aux favoris"
+	},
+	"com.hotspot.streamdock.network.udp": {
+		"Name": "UDP",
+		"Tooltip": "Envoie un paquet UDP"
+	},
+	"com.hotspot.streamdock.vmix.shortcut": {
+		"Name": "Raccourci vMix",
+		"Tooltip": "Pilote votre vMix"
+	}
+}

@@ -57,8 +57,13 @@ pub fn deregister_device(device: &str) {
 }
 
 pub async fn sleep_device(device: String) -> Result<(), anyhow::Error> {
+	// Marked asleep first, so nothing is drawn after the pictures are removed.
+	SLEEPING_DEVICES.insert(device.clone(), ());
 	crate::events::outbound::devices::set_device_brightness(&device, 0).await?;
-	SLEEPING_DEVICES.insert(device, ());
+	// Brightness 0 is only the lowest level of the backlight: blank the keys as well so that the panel really looks off.
+	if crate::mirabox::owns(&device) {
+		crate::mirabox::clear_screen(&device).await?;
+	}
 	Ok(())
 }
 
@@ -88,6 +93,12 @@ pub async fn wake_device(device: &str) -> Result<bool, anyhow::Error> {
 	if SLEEPING_DEVICES.remove(device).is_some() {
 		let brightness = crate::store::get_settings().value.brightness;
 		crate::events::outbound::devices::set_device_brightness(device, brightness).await?;
+		if crate::mirabox::owns(device) {
+			// The keys were blanked when the panel went to sleep: draw them again.
+			if let Some(app) = crate::APP_HANDLE.get() {
+				let _ = crate::events::frontend::profiles::rerender_images(app).await;
+			}
+		}
 		return Ok(true);
 	}
 

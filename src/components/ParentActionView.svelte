@@ -7,7 +7,7 @@
 	import Key from "./Key.svelte";
 
 	import { t } from "$lib/i18n";
-	import { copiedItem, inspectedInstance, inspectedParentAction } from "$lib/propertyInspector";
+	import { copiedItem, inspectedInstance, inspectedParentAction, knobChildLabels } from "$lib/propertyInspector";
 
 	import { invoke } from "@tauri-apps/api/core";
 	import { onMount, tick } from "svelte";
@@ -20,14 +20,28 @@
 		first?.focus();
 	});
 
+	// The parent can sit on a key or on a knob.
+	$: slots = $inspectedParentAction!.controller == "Encoder" ? profile.sliders : profile.keys;
+	function setSlot(value: ActionInstance) {
+		if ($inspectedParentAction!.controller == "Encoder") profile.sliders[$inspectedParentAction!.position] = value;
+		else profile.keys[$inspectedParentAction!.position] = value;
+	}
+	$: knobLabels = knobChildLabels(parentUuid);
+	$: parentTitle = knobLabels.length ? slots[$inspectedParentAction!.position]!.action.name : parentUuid == "opendeck.toggleaction" ? $t("parent_action_view.toggle") : $t("parent_action_view.multi");
+	$: knobHint =
+		parentUuid == "com.hotspot.streamdock.multiactions.ActionTrigger"
+			? $t("parent_action_view.hint_trigger")
+			: parentUuid == "com.hotspot.streamdock.multiactions.ActionWheel"
+				? $t("parent_action_view.hint_wheel")
+				: $t("parent_action_view.hint_group");
 	let children: ActionInstance[];
-	$: children = profile.keys[$inspectedParentAction!.position]!.children!;
+	$: children = slots[$inspectedParentAction!.position]!.children!;
 	let parentUuid: string;
-	$: parentUuid = profile.keys[$inspectedParentAction!.position]!.action.uuid;
+	$: parentUuid = slots[$inspectedParentAction!.position]!.action.uuid;
 	let parentContext: string;
-	$: parentContext = profile.keys[$inspectedParentAction!.position]!.context;
+	$: parentContext = slots[$inspectedParentAction!.position]!.context;
 	let parentSettings: any;
-	$: parentSettings = profile.keys[$inspectedParentAction!.position]!.settings;
+	$: parentSettings = slots[$inspectedParentAction!.position]!.settings;
 
 	function handleDragOver(event: DragEvent) {
 		event.preventDefault();
@@ -42,7 +56,7 @@
 			return;
 		}
 		let response: ActionInstance | null = await invoke("create_instance", { context: $inspectedParentAction, action });
-		if (response) profile.keys[$inspectedParentAction!.position] = response;
+		if (response) setSlot(response);
 	}
 
 	async function handleDrop({ dataTransfer }: DragEvent) {
@@ -60,12 +74,12 @@
 	async function removeInstance(index: number, refocus = false) {
 		await invoke("remove_instance", { context: children[index].context });
 		children.splice(index, 1);
-		profile.keys[$inspectedParentAction!.position]!.children = children;
+		slots[$inspectedParentAction!.position]!.children = children;
 
 		if (index == 0) {
-			profile.keys[$inspectedParentAction!.position]!.settings.delays?.splice(0, 1);
+			slots[$inspectedParentAction!.position]!.settings.delays?.splice(0, 1);
 		} else {
-			profile.keys[$inspectedParentAction!.position]!.settings.delays?.splice(index - 1, 1);
+			slots[$inspectedParentAction!.position]!.settings.delays?.splice(index - 1, 1);
 		}
 
 		if (!refocus) return;
@@ -85,7 +99,12 @@
 		const target = event.currentTarget as HTMLInputElement;
 		const val = Math.max(0, parseInt(target.value) || 0);
 		const settings = await invoke<any>("set_child_delay", { parentContext, index, delayMs: val });
-		profile.keys[$inspectedParentAction!.position]!.settings = settings;
+		slots[$inspectedParentAction!.position]!.settings = settings;
+	}
+
+	async function setParentSetting(key: string, value: any) {
+		const settings = await invoke<any>("set_parent_setting", { parentContext, key, value });
+		if (settings) slots[$inspectedParentAction!.position]!.settings = settings;
 	}
 
 	function handleListKeydown(event: KeyboardEvent) {
@@ -128,7 +147,44 @@
 
 <div class="px-6 pt-6 pb-4 text-neutral-300">
 	<button class="float-right text-xl" on:click={() => ($inspectedParentAction = null)} aria-label={$t("settings.close")}>✕</button>
-	<h1 class="font-semibold text-2xl">{parentUuid == "opendeck.toggleaction" ? $t("parent_action_view.toggle") : $t("parent_action_view.multi")}</h1>
+	<h1 class="font-semibold text-2xl">{parentTitle}</h1>
+	{#if knobLabels.length}<p class="mt-1 text-sm text-neutral-400">{knobHint}</p>{/if}
+	{#if parentUuid == "opendeck.multiaction"}
+		<!-- Stream Dock's cycle options (multiactionCycle*): repeat the steps, how many times, and the wait between two cycles. -->
+		<div class="mt-3 flex flex-row flex-wrap items-center gap-x-5 gap-y-2 px-3 py-2 text-sm bg-neutral-800 border border-neutral-600 rounded-lg">
+			<label class="flex items-center gap-2">
+				<input type="checkbox" checked={parentSettings?.cycle === true} on:change={(e) => setParentSetting("cycle", e.currentTarget.checked)} />
+				{$t("parent_action_view.open_loop")}
+			</label>
+			{#if parentSettings?.cycle === true}
+				<label class="flex items-center gap-2">
+					{$t("parent_action_view.number_of_cycles")}
+					<input
+						type="number"
+						min="0"
+						max="9999"
+						value={parentSettings?.cycleNumber ?? 0}
+						on:change={(e) => setParentSetting("cycleNumber", Math.max(0, parseInt(e.currentTarget.value) || 0))}
+						class="no-spinner w-16 px-1 py-0.5 text-center bg-neutral-900 border border-neutral-600 rounded"
+					/>
+				</label>
+				<label class="flex items-center gap-2">
+					{$t("parent_action_view.loop_delay")}
+					<input
+						type="number"
+						min="0"
+						max="300000"
+						step="100"
+						value={parentSettings?.cycleDelay ?? 500}
+						on:change={(e) => setParentSetting("cycleDelay", Math.max(0, parseInt(e.currentTarget.value) || 0))}
+						class="no-spinner w-20 px-1 py-0.5 text-center bg-neutral-900 border border-neutral-600 rounded"
+					/>
+					<span class="text-neutral-500">ms</span>
+				</label>
+				<span class="text-xs text-neutral-500">{$t("parent_action_view.0_cycles_until_the_key_is")}</span>
+			{/if}
+		</div>
+	{/if}
 </div>
 
 <!-- svelte-ignore a11y-no-noninteractive-element-interactions -->
@@ -166,7 +222,7 @@
 					" " +
 					(index + 1)}
 			/>
-			<p class="ml-4 text-xl text-neutral-300">{instance.action.name}</p>
+			<p class="ml-4 text-xl text-neutral-300">{#if knobLabels.length}<span class="mr-3 text-sm text-neutral-400">{knobLabels[index] ?? `Action ${index + 1}`}</span>{/if}{instance.action.name}</p>
 			<button
 				class="ml-auto mr-10"
 				on:click|stopPropagation={() => removeInstance(index)}

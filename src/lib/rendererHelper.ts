@@ -2,6 +2,9 @@ import type { ActionState } from "./ActionState.ts";
 import type { Context } from "./Context.ts";
 
 import { getWebserverUrl } from "./ports.ts";
+import { settings } from "./settings.ts";
+
+import { get } from "svelte/store";
 
 import { invoke } from "@tauri-apps/api/core";
 
@@ -39,6 +42,80 @@ export class CanvasLock {
 	}
 }
 
+/** A key's title follows the global style (Settings > Style) unless the user customised it with the "T" editor (`title_custom`). */
+function effectiveTitleStyle(state: ActionState, styleKey?: string) {
+	// `styleKey` is the global style as the key component saw it: the redraw is triggered by its changes.
+	let g: { hidden: boolean; position: string; font: string; size: number; bold: boolean; italic: boolean; underline: boolean; color: string } | null = null;
+	if (styleKey) {
+		try {
+			g = JSON.parse(styleKey);
+		} catch {}
+	}
+	if (!g) {
+		const s = get(settings);
+		if (s) g = { hidden: s.title_hidden, position: s.title_position, font: s.title_font, size: s.title_size, bold: s.title_bold, italic: s.title_italic, underline: s.title_underline, color: s.title_color };
+	}
+	if (!g || state.title_custom) return { show: state.show, size: state.size, style: state.style, family: state.family, colour: state.colour, alignment: state.alignment, underline: state.underline };
+	return {
+		show: state.show && !g.hidden,
+		// Settings > Style is in points (10 by default); keys use the older 16-based scale, where 16 is 10 pt.
+		size: Math.round(g.size * 1.6),
+		style: [g.bold ? "Bold" : "", g.italic ? "Italic" : ""].filter(Boolean).join(" ") || "Regular",
+		family: g.font,
+		colour: g.color,
+		alignment: g.position,
+		underline: g.underline,
+	};
+}
+
+/** A GIF decoded once into frames (scaled to the key size) with the delay of each one, in milliseconds. */
+export interface GifFrames {
+	frames: ImageBitmap[];
+	delays: number[];
+}
+
+const gifCache = new Map<string, Promise<GifFrames | null>>();
+
+export function isGif(source: string | undefined | null): boolean {
+	return !!source && source.startsWith("data:image/gif");
+}
+
+/**
+ * Decodes an animated GIF (a `data:` URL) with the browser's ImageDecoder, like Stream Dock's `decodeGifInRealTime`. The delay between two
+ * frames is never below 100 ms: the keys are sent over USB and a faster rate makes the screens flicker.
+ */
+export function decodeGif(source: string): Promise<GifFrames | null> {
+	let cached = gifCache.get(source);
+	if (cached) return cached;
+	cached = (async () => {
+		const Decoder = (window as any).ImageDecoder;
+		if (!Decoder) return null;
+		try {
+			const bytes = new Uint8Array(await (await fetch(source)).arrayBuffer());
+			const decoder = new Decoder({ data: bytes, type: "image/gif" });
+			await decoder.tracks.ready;
+			const count = Math.min(decoder.tracks.selectedTrack.frameCount as number, 300);
+			if (count < 2) return null;
+			const frames: ImageBitmap[] = [];
+			const delays: number[] = [];
+			for (let index = 0; index < count; index++) {
+				const { image } = await decoder.decode({ frameIndex: index });
+				frames.push(await createImageBitmap(image, { resizeWidth: 144, resizeHeight: 144, resizeQuality: "high" }));
+				delays.push(Math.max(100, Math.round((image.duration ?? 0) / 1000)));
+				image.close();
+			}
+			return { frames, delays };
+		} catch (error) {
+			console.error("GIF decoding failed", error);
+			return null;
+		}
+	})();
+	// Keep the cache small: a profile rarely has more than a few animated keys.
+	if (gifCache.size > 12) gifCache.delete(gifCache.keys().next().value as string);
+	gifCache.set(source, cached);
+	return cached;
+}
+
 export async function renderImage(
 	canvas: HTMLCanvasElement | null,
 	slotContext: Context | null,
@@ -50,6 +127,8 @@ export async function renderImage(
 	active: boolean,
 	pressed: boolean,
 	rotation?: number,
+	styleKey?: string,
+	frame?: CanvasImageSource,
 ) {
 	// Create canvas
 	let scale = 1;
@@ -73,16 +152,22 @@ export async function renderImage(
 	}
 
 	try {
-		// Load image
-		const image = document.createElement("img");
-		image.crossOrigin = "anonymous";
-		const imageSource = state.image_override ?? state.image;
-		image.src = processImage ? getImage(imageSource, fallback) : imageSource;
-		if (image.src == undefined) return;
-		await new Promise((resolve, reject) => {
-			image.onload = resolve;
-			image.onerror = reject;
-		});
+		// Load image (or take the frame of an animated GIF that is already decoded)
+		let image: CanvasImageSource;
+		if (frame) {
+			image = frame;
+		} else {
+			const element = document.createElement("img");
+			element.crossOrigin = "anonymous";
+			const imageSource = state.image_override ?? state.image;
+			element.src = processImage ? getImage(imageSource, fallback) : imageSource;
+			if (element.src == undefined) return;
+			await new Promise((resolve, reject) => {
+				element.onload = resolve;
+				element.onerror = reject;
+			});
+			image = element;
+		}
 
 		context.clearRect(0, 0, canvas.width, canvas.height);
 
@@ -107,19 +192,19 @@ export async function renderImage(
 	}
 
 	// Draw text
-	if (state.show) {
+	const title = effectiveTitleStyle(state, styleKey);
+	if (title.show) {
 		const textSource = state.text_override || state.text;
-		const size = state.size * 2 * scale;
+		const size = title.size * 2 * scale;
 		context.textAlign = "center";
-		context.font =
-			(state.style.includes("Bold") ? "bold " : "") + (state.style.includes("Italic") ? "italic " : "") + `${size}px "${state.family}", sans-serif`;
-		context.fillStyle = state.colour;
+		context.font = (title.style.includes("Bold") ? "bold " : "") + (title.style.includes("Italic") ? "italic " : "") + `${size}px "${title.family}", sans-serif`;
+		context.fillStyle = title.colour;
 		context.strokeStyle = state.stroke_colour;
 		context.lineWidth = state.stroke_size * scale;
 		context.textBaseline = "top";
 		const x = canvas.width / 2;
 		let y = canvas.height / 2 - size * textSource.split("\n").length * 0.5;
-		switch (state.alignment) {
+		switch (title.alignment) {
 			case "top":
 				y = context.lineWidth;
 				break;
@@ -130,13 +215,13 @@ export async function renderImage(
 		for (const [index, line] of Object.entries(textSource.split("\n"))) {
 			context.strokeText(line, x, y + size * parseInt(index));
 			context.fillText(line, x, y + size * parseInt(index));
-			if (state.underline) {
+			if (title.underline) {
 				const width = context.measureText(line).width;
 				// Set to black for the outline, since it uses the same fill style info as the text colour.
 				context.fillStyle = "black";
 				context.fillRect(x - width / 2 - 3, y + size * parseInt(index) + size, width + 6, 9);
 				// Reset to the user's choice of text colour.
-				context.fillStyle = state.colour;
+				context.fillStyle = title.colour;
 				context.fillRect(x - width / 2, y + size * parseInt(index) + size + 4, width, 3);
 			}
 		}

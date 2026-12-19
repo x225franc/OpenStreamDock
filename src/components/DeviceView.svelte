@@ -85,8 +85,15 @@
 	async function handlePaste(item: CopiedItem, destination: Context) {
 		let array = destination.controller == "Encoder" ? profile.sliders : destination.controller == "Infobar" ? profile.infobars : profile.keys;
 
+		// Pasting onto an occupied key replaces its action, like dropping does. Pasting a key onto itself does nothing.
+		const occupant = array[destination.position];
+		if (occupant) {
+			if (item.type == "instance" && item.source.controller == destination.controller && item.source.position == destination.position && item.source.profile == destination.profile) return;
+			await invoke("remove_instance", { context: occupant.context });
+			array[destination.position] = null;
+		}
+
 		if (item.type == "action") {
-			if (array[destination.position]) return;
 			const create: InstanceRequest = () => invoke("create_instance", { context: destination, action: item.action });
 			array[destination.position] = await withLatestState(destination, create);
 			profile = profile;

@@ -188,3 +188,11 @@ input[type="color"] {
 	display: none;
 	background: transparent;
 }
+
+/* The layout fills the window exactly. Without this the page itself could scroll (a popup or a focused element pushing the document
+   taller than the window), which cut the top of the interface and left an empty band at the bottom. */
+html,
+body {
+	height: 100%;
+	overflow: hidden;
+}

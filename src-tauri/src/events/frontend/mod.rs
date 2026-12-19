@@ -83,12 +83,21 @@ fn group_of(uuid: &str) -> Option<&'static str> {
 		| "com.hotspot.streamdock.page.previous"
 		| "com.hotspot.streamdock.page.next"
 		| "com.hotspot.streamdock.page.change"
+		| "com.hotspot.streamdock.page.goto"
+		| "com.hotspot.streamdock.page.indicator"
+		| "com.hotspot.streamdock.device.devsleep"
+		| "com.hotspot.streamdock.profile.openchild"
+		| "com.hotspot.streamdock.profile.backtoparent"
 		| "com.amansprojects.starterpack.devicebrightness"
 		| "com.amansprojects.starterpack.runcommand"
 		| "com.amansprojects.starterpack.openurl"
 		| "com.amansprojects.starterpack.inputsimulation"
 		| "com.amansprojects.starterpack.switchprofile" => crate::shared::PRODUCT_NAME,
-		"com.hotspot.streamdock.system.hotkey"
+		"com.hotspot.streamdock.hotkey.browser.back"
+		| "com.hotspot.streamdock.hotkey.browser.forward"
+		| "com.hotspot.streamdock.hotkey.browser.refresh"
+		| "com.hotspot.streamdock.hotkey.browser.collect"
+		| "com.hotspot.streamdock.system.hotkey"
 		| "com.hotspot.streamdock.system.hotkeySwitch"
 		| "com.hotspot.streamdock.system.super.hotkey"
 		| "com.hotspot.streamdock.mouse.event"
@@ -99,7 +108,15 @@ fn group_of(uuid: &str) -> Option<&'static str> {
 		| "com.hotspot.streamdock.system.close"
 		| "com.amansprojects.starterpack.multimedia"
 		| "com.amansprojects.starterpack.systemvolume" => "Toolbox",
-		"opendeck.multiaction" | "opendeck.toggleaction" | "com.hotspot.streamdock.multiactions.delay" => "Operation Flow",
+		// Stream Dock's "Quick Control" and "Quick Tool" actions are part of Toolbox here.
+		uuid if uuid.starts_with("com.hotspot.streamdock.quicktool.")
+			|| uuid.starts_with("com.hotspot.streamdock.quickcontrol.")
+			|| uuid.starts_with("com.hotspot.streamdock.hotkey.quicktool.")
+			|| uuid.starts_with("com.hotspot.streamdock.hotkey.quickcontrol.") =>
+		{
+			"Toolbox"
+		}
+		"opendeck.multiaction" | "opendeck.toggleaction" | "com.hotspot.streamdock.multiactions.delay" | "com.hotspot.streamdock.multiactions.ActionTrigger" | "com.hotspot.streamdock.multiactions.ActionWheel" | "com.hotspot.streamdock.system.KnobOperatingGroup" => "Operation Flow",
 		"com.hotspot.streamdock.soundboard.playaudio" | "com.hotspot.streamdock.soundboard.stopaudioplay" => "Audio Player",
 		_ => return None,
 	})
@@ -147,6 +164,12 @@ pub async fn get_localisations(locale: &str) -> Result<HashMap<String, serde_jso
 #[command]
 pub async fn get_applications() -> Vec<String> {
 	crate::application_watcher::APPLICATIONS.read().await.clone()
+}
+
+/// The applications that have a window open right now.
+#[command]
+pub async fn get_open_applications() -> Vec<String> {
+	tokio::task::spawn_blocking(crate::open_apps::list).await.unwrap_or_default()
 }
 
 #[command]

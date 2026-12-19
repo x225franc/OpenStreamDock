@@ -61,9 +61,8 @@ impl Action for MultimediaAction {
 	}
 
 	async fn dial_rotate(&self, _instance: &Instance, _settings: &Self::Settings, ticks: i16, _pressed: bool) -> OpenActionResult<()> {
-		for _ in 0..ticks.unsigned_abs() {
-			press(if ticks < 0 { "MediaPrevTrack" } else { "MediaNextTrack" }).await?;
-		}
-		Ok(())
+		// One track per report: the knob compensation makes a report count for several turns, which is right for a volume or a
+		// brightness but would skip several tracks at once.
+		press(if ticks < 0 { "MediaPrevTrack" } else { "MediaNextTrack" }).await
 	}
 }

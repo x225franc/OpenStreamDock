@@ -23,6 +23,7 @@
 		<script>
 			function init() { document.getElementById("delay").value = settings.delay ?? 500; }
 		</script>
+		<script src="i18n.js"></script>
 	</head>
 	<body>
 		<div class="sdpi-item"><div class="sdpi-item-label">Delay (ms)</div><input id="delay" type="number" min="0" step="50" class="sdpi-item-value" oninput="settings.delay = Number(this.value) || 0; save()" /></div>

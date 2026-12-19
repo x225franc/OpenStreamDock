@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<link rel="stylesheet" href="sdpi.css" />
+		<script>
+			let settings = {};
+			let socket, context;
+			const NAMES = [
+				"Start Or Stop Recording (key 1)",
+				"Start Or Stop External Output (key 2)",
+				"Start Or Stop Stream (key 3)",
+				"Set up the push server (URL) (key 4)",
+				"Set Stream Password (key 5)",
+				"Start Or Stop MultiCorder (key 6)",
+				"Preview Previous Input (key 7)",
+				"Preview Next Input (key 8)",
+				"Restart (key 9)",
+				"Take A Snapshot Of The Output Image (key 0)",
+				"Shortcut key A",
+				"Shortcut key B",
+				"Shortcut key H",
+			];
+			function save() {
+				socket.send(JSON.stringify({ event: "setSettings", context, payload: settings }));
+			}
+			function connectElgatoStreamDeckSocket(port, uuid, registerEvent, info, actionInfo) {
+				socket = new WebSocket("ws://127.0.0.1:" + port);
+				actionInfo = JSON.parse(actionInfo);
+				context = actionInfo.context;
+				settings = actionInfo.payload.settings || {};
+				socket.onopen = () => socket.send(JSON.stringify({ event: registerEvent, uuid }));
+				init();
+			}
+			function init() {
+				const select = document.getElementById("shortcut");
+				NAMES.forEach((name, index) => {
+					const option = document.createElement("option");
+					option.value = index;
+					option.textContent = name;
+					select.appendChild(option);
+				});
+				select.value = settings.shortcutIdx ?? 0;
+			}
+		</script>
+		<script src="i18n.js"></script>
+	</head>
+	<body>
+		<div class="sdpi-item"><div class="sdpi-item-label">Shortcut</div><select id="shortcut" class="sdpi-item-value" onchange="settings.shortcutIdx = Number(this.value); save()"></select></div>
+		<div class="sdpi-item"><div class="sdpi-item-label"></div><span style="color:#999;font-size:12px">Sends the key vMix has bound to the function. Bind the keys in vMix: Settings &gt; Shortcuts.</span></div>
+	</body>
+</html>

@@ -25,6 +25,7 @@
 				document.getElementById("op").value = String(settings.actionIdx ?? 0);
 			}
 		</script>
+		<script src="i18n.js"></script>
 	</head>
 	<body>
 		<div class="sdpi-item"><div class="sdpi-item-label">Operation</div><select id="op" class="sdpi-item-value" onchange="settings.actionIdx = Number(this.value); save()"><option value="0">Volume</option></select></div>

@@ -9,6 +9,43 @@ use serde::{Deserialize, Serialize};
 
 use crate::input_simulation::execute_input;
 
+/// Opens the Windows file dialog (the plugin has no window of its own, so PowerShell shows it) and returns the chosen file.
+fn pick_file() -> Option<String> {
+	#[cfg(windows)]
+	{
+		use std::os::windows::process::CommandExt;
+		let script = "[Console]::OutputEncoding = [Text.Encoding]::UTF8; Add-Type -AssemblyName System.Windows.Forms; \
+			$owner = New-Object System.Windows.Forms.Form -Property @{TopMost = $true}; \
+			$dialog = New-Object System.Windows.Forms.OpenFileDialog; \
+			$dialog.Title = 'Select an application or a file'; \
+			$dialog.Filter = 'Applications (*.exe;*.lnk;*.bat;*.cmd;*.scr)|*.exe;*.lnk;*.bat;*.cmd;*.scr|All files (*.*)|*.*'; \
+			if ($dialog.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($dialog.FileName) }";
+		let output = std::process::Command::new("powershell")
+			.args(["-NoProfile", "-STA", "-WindowStyle", "Hidden", "-Command", script])
+			.creation_flags(0x0800_0000)
+			.output()
+			.ok()?;
+		let path = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+		if path.is_empty() { None } else { Some(path) }
+	}
+	#[cfg(not(windows))]
+	{
+		None
+	}
+}
+
+/// The "Browse" button of a panel: lets the user pick a file, stores it as the path and shows it in the panel.
+async fn browse(instance: &Instance, payload: &serde_json::Value, store: impl FnOnce(String) -> serde_json::Value) -> OpenActionResult<()> {
+	if payload.get("browse").is_none() {
+		return Ok(());
+	}
+	if let Some(path) = tokio::task::spawn_blocking(pick_file).await.ok().flatten() {
+		instance.set_settings(&store(path.clone())).await?;
+		instance.send_to_property_inspector(serde_json::json!({ "path": path })).await?;
+	}
+	Ok(())
+}
+
 /// One shortcut as Stream Dock stores it: modifier flags plus a Windows virtual-key code (-1 = empty).
 #[derive(Serialize, Deserialize, Clone, Default)]
 #[serde(default)]
@@ -66,12 +103,43 @@ impl Hotkey {
 	}
 }
 
-async fn send(hotkey: Option<&Hotkey>) {
-	if let Some(ron) = hotkey.and_then(Hotkey::to_ron)
+impl Hotkey {
+	/// Modifiers (as virtual key codes) and the key, for the native sender.
+	fn to_keys(&self) -> (Vec<u16>, Option<u16>) {
+		use crate::winkeys::*;
+		let modifiers = [
+			(self.ctrl, CONTROL),
+			(self.rctrl, RCONTROL),
+			(self.shift, SHIFT),
+			(self.rshift, RSHIFT),
+			(self.alt, ALT),
+			(self.ralt, RALT),
+			(self.meta, META),
+			(self.rmeta, RMETA),
+		]
+		.into_iter()
+		.filter(|(on, _)| *on)
+		.map(|(_, vk)| vk)
+		.collect();
+		(modifiers, u16::try_from(self.vk).ok().filter(|vk| *vk > 0))
+	}
+}
+
+/// `scan_codes`: Super Hotkeys send the hardware scan codes, which games reading the keyboard directly also receive.
+async fn send_as(hotkey: Option<&Hotkey>, scan_codes: bool) {
+	let Some(hotkey) = hotkey.filter(|hotkey| !hotkey.is_empty()) else { return };
+	if cfg!(windows) {
+		let (modifiers, key) = hotkey.to_keys();
+		crate::winkeys::send(modifiers, key, scan_codes).await;
+	} else if let Some(ron) = hotkey.to_ron()
 		&& let Err(error) = execute_input(Some(ron)).await
 	{
 		log::warn!("Failed to send hotkey: {error}");
 	}
+}
+
+async fn send(hotkey: Option<&Hotkey>) {
+	send_as(hotkey, false).await;
 }
 
 #[derive(Serialize, Deserialize, Default, Clone)]
@@ -81,17 +149,61 @@ pub struct HotkeySettings {
 	coalesce: bool,
 	#[serde(rename = "Hotkeys")]
 	hotkeys: Vec<Hotkey>,
+	/// 0: Click (send on press), 1: LongPress (send when the key has been held for three seconds).
+	#[serde(rename = "hotkeyRadioButtonIndex")]
+	mode: i64,
+}
+
+/// How long a key must be held in LongPress mode (what Stream Dock waits: 3015 ms).
+const LONG_PRESS: std::time::Duration = std::time::Duration::from_millis(3015);
+static PRESSED_AT: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<String, std::time::Instant>>> =
+	std::sync::LazyLock::new(Default::default);
+
+async fn hotkey_down(instance: &Instance, settings: &HotkeySettings, scan_codes: bool) {
+	if settings.mode == 1 {
+		PRESSED_AT.lock().unwrap().insert(format!("{:?}", instance.instance_id), std::time::Instant::now());
+		return;
+	}
+	// The other two shortcuts, when set, follow the first one.
+	for hotkey in settings.hotkeys.iter().take(3).filter(|h| !h.is_empty()) {
+		send_as(Some(hotkey), scan_codes).await;
+	}
+}
+
+async fn hotkey_up(instance: &Instance, settings: &HotkeySettings, scan_codes: bool) {
+	if settings.mode != 1 {
+		return;
+	}
+	let pressed = PRESSED_AT.lock().unwrap().remove(&format!("{:?}", instance.instance_id));
+	if pressed.is_some_and(|at| at.elapsed() >= LONG_PRESS) {
+		for hotkey in settings.hotkeys.iter().take(3).filter(|h| !h.is_empty()) {
+			send_as(Some(hotkey), scan_codes).await;
+		}
+	}
+}
+
+async fn hotkey_rotate(settings: &HotkeySettings, ticks: i16, scan_codes: bool) {
+	let hotkey = settings.hotkeys.get(if ticks < 0 { 0 } else { 1 });
+	for _ in 0..ticks.unsigned_abs() {
+		send_as(hotkey, scan_codes).await;
+	}
 }
 
 /// Key: send the first shortcut. Knob: shortcut 0 turning left, 1 turning right, 2 on press (as in Stream Dock).
+/// Keys go by virtual key, as a normal keyboard press for the application in front.
 pub struct HotkeyAction;
 #[async_trait]
 impl Action for HotkeyAction {
 	const UUID: &'static str = "com.hotspot.streamdock.system.hotkey";
 	type Settings = HotkeySettings;
 
-	async fn key_down(&self, _instance: &Instance, settings: &Self::Settings) -> OpenActionResult<()> {
-		send(settings.hotkeys.first()).await;
+	async fn key_down(&self, instance: &Instance, settings: &Self::Settings) -> OpenActionResult<()> {
+		hotkey_down(instance, settings, false).await;
+		Ok(())
+	}
+
+	async fn key_up(&self, instance: &Instance, settings: &Self::Settings) -> OpenActionResult<()> {
+		hotkey_up(instance, settings, false).await;
 		Ok(())
 	}
 
@@ -101,15 +213,13 @@ impl Action for HotkeyAction {
 	}
 
 	async fn dial_rotate(&self, _instance: &Instance, settings: &Self::Settings, ticks: i16, _pressed: bool) -> OpenActionResult<()> {
-		let hotkey = settings.hotkeys.get(if ticks < 0 { 0 } else { 1 });
-		for _ in 0..ticks.unsigned_abs() {
-			send(hotkey).await;
-		}
+		hotkey_rotate(settings, ticks, false).await;
 		Ok(())
 	}
 }
 
-/// Super Hotkey: same settings and behaviour as Hotkey.
+/// Super Hotkeys: same settings as Hotkey, but the keys go by hardware scan code ("Avoid game key blocking" in Stream Dock), so games
+/// that read the keyboard directly receive them too.
 pub struct SuperHotkeyAction;
 #[async_trait]
 impl Action for SuperHotkeyAction {
@@ -117,7 +227,23 @@ impl Action for SuperHotkeyAction {
 	type Settings = HotkeySettings;
 
 	async fn key_down(&self, instance: &Instance, settings: &Self::Settings) -> OpenActionResult<()> {
-		HotkeyAction.key_down(instance, settings).await
+		hotkey_down(instance, settings, true).await;
+		Ok(())
+	}
+
+	async fn key_up(&self, instance: &Instance, settings: &Self::Settings) -> OpenActionResult<()> {
+		hotkey_up(instance, settings, true).await;
+		Ok(())
+	}
+
+	async fn dial_down(&self, _instance: &Instance, settings: &Self::Settings) -> OpenActionResult<()> {
+		send_as(settings.hotkeys.get(2), true).await;
+		Ok(())
+	}
+
+	async fn dial_rotate(&self, _instance: &Instance, settings: &Self::Settings, ticks: i16, _pressed: bool) -> OpenActionResult<()> {
+		hotkey_rotate(settings, ticks, true).await;
+		Ok(())
 	}
 }
 
@@ -143,6 +269,9 @@ pub struct TextSettings {
 	text: String,
 	#[serde(rename = "isSendingEnter")]
 	enter: bool,
+	/// "Use copy-and-paste input": the text goes through the clipboard and Ctrl+V (faster, and handles any characters).
+	#[serde(rename = "useCopyAndPaste")]
+	copy_paste: bool,
 }
 
 /// Types the text, then presses Enter if asked.
@@ -153,6 +282,27 @@ impl Action for TextAction {
 	type Settings = TextSettings;
 
 	async fn key_down(&self, _instance: &Instance, settings: &Self::Settings) -> OpenActionResult<()> {
+		#[cfg(windows)]
+		if settings.copy_paste && !settings.text.is_empty() {
+			// Stream Dock's `onCopyPasteTextData`: copy the text, paste it, press Enter if asked. The previous clipboard text comes back.
+			let (text, enter) = (settings.text.clone(), settings.enter);
+			tokio::task::spawn_blocking(move || {
+				let previous = crate::winkeys::clipboard_text();
+				if crate::winkeys::set_clipboard_text(&text) {
+					crate::winkeys::send_combo(&[crate::winkeys::CONTROL], Some(0x56), false);
+					if enter {
+						crate::winkeys::send_combo(&[], Some(0x0D), false);
+					}
+					std::thread::sleep(std::time::Duration::from_millis(400));
+					if let Some(previous) = previous {
+						crate::winkeys::set_clipboard_text(&previous);
+					}
+				}
+			})
+			.await
+			.ok();
+			return Ok(());
+		}
 		let mut tokens = Vec::new();
 		if !settings.text.is_empty() {
 			tokens.push(format!("Text({})", ron::to_string(&settings.text).unwrap_or_default()));
@@ -187,6 +337,9 @@ pub struct PathSettings {
 	path: String,
 	#[serde(rename = "appArguments")]
 	arguments: String,
+	/// "Open/Display": run the application with its window shown (the default) or minimised.
+	#[serde(rename = "openShowState")]
+	show: Option<bool>,
 }
 
 /// Opens a web address in the default browser (a missing scheme is completed with https://).
@@ -207,12 +360,23 @@ impl Action for WebsiteAction {
 	}
 }
 
-fn start(path: &str, arguments: &str) {
+fn start(path: &str, arguments: &str, show: bool) {
 	#[cfg(windows)]
 	{
 		use std::os::windows::process::CommandExt;
+		// A screen saver run without arguments opens its settings ("This screen saver has no options"): /s makes it run.
+		if arguments.trim().is_empty() && path.to_ascii_lowercase().ends_with(".scr") {
+			if let Err(error) = std::process::Command::new(path).arg("/s").creation_flags(0x0800_0000).spawn() {
+				log::warn!("Failed to start the screen saver {path}: {error}");
+			}
+			return;
+		}
 		let mut command = std::process::Command::new("cmd");
-		command.args(["/C", "start", "", path]);
+		command.args(["/C", "start", ""]);
+		if !show {
+			command.arg("/min");
+		}
+		command.arg(path);
 		if !arguments.trim().is_empty() {
 			command.raw_arg(arguments);
 		}
@@ -237,9 +401,18 @@ impl Action for OpenAction {
 	const UUID: &'static str = "com.hotspot.streamdock.system.open";
 	type Settings = PathSettings;
 
+	async fn send_to_plugin(&self, instance: &Instance, settings: &Self::Settings, payload: &serde_json::Value) -> OpenActionResult<()> {
+		browse(instance, payload, |path| {
+			let mut updated = settings.clone();
+			updated.path = path;
+			serde_json::to_value(updated).unwrap_or_default()
+		})
+		.await
+	}
+
 	async fn key_down(&self, _instance: &Instance, settings: &Self::Settings) -> OpenActionResult<()> {
 		if !settings.path.trim().is_empty() {
-			start(settings.path.trim(), &settings.arguments);
+			start(settings.path.trim(), &settings.arguments, settings.show.unwrap_or(true));
 		}
 		Ok(())
 	}
@@ -265,7 +438,7 @@ impl Action for OpenAppsAction {
 			&& let Some(app) = settings.applications.get(index)
 			&& !app.path.trim().is_empty()
 		{
-			start(app.path.trim(), "");
+			start(app.path.trim(), "", true);
 		}
 		Ok(())
 	}
@@ -285,6 +458,15 @@ pub struct CloseAction;
 impl Action for CloseAction {
 	const UUID: &'static str = "com.hotspot.streamdock.system.close";
 	type Settings = CloseSettings;
+
+	async fn send_to_plugin(&self, instance: &Instance, settings: &Self::Settings, payload: &serde_json::Value) -> OpenActionResult<()> {
+		browse(instance, payload, |path| {
+			let mut updated = settings.clone();
+			updated.path = path;
+			serde_json::to_value(updated).unwrap_or_default()
+		})
+		.await
+	}
 
 	async fn key_down(&self, _instance: &Instance, settings: &Self::Settings) -> OpenActionResult<()> {
 		let name = std::path::Path::new(settings.path.trim()).file_name().and_then(|n| n.to_str()).unwrap_or_default().to_owned();

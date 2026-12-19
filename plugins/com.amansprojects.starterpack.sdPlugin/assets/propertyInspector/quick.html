@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<link rel="stylesheet" href="sdpi.css" />
+		<script>
+			// Stream Dock's quick actions have no settings: this panel only says what the selected action does.
+			const DESCRIPTIONS = {
+				"quicktool.calculator": "Opens the Windows Calculator.",
+				"quicktool.mail": "Opens the Windows Mail app.",
+				"quicktool.music": "Opens the Windows music player.",
+				"quicktool.homepage": "Opens the default browser on its home page.",
+				"quicktool.controlpanel": "Opens the Control Panel.",
+				"hotkey.quicktool.emoticons": "Opens the emoji panel (Win + .).",
+				"hotkey.quicktool.notification": "Opens the notification center (Win + N).",
+				"hotkey.quicktool.taskmanager": "Opens the Task Manager (Ctrl + Shift + Esc).",
+				"hotkey.quicktool.searchbar": "Opens Windows Search (Win + S).",
+				"quickcontrol.sleep": "Puts the PC to sleep, or hibernates it if sleep is not available.",
+				"quickcontrol.microphone": "Mutes or unmutes the default microphone.",
+				"hotkey.quickcontrol.switchscreen": "Opens the display mode picker (Win + P).",
+				"hotkey.quickcontrol.speechrecognition": "Starts voice typing (Win + H).",
+				"hotkey.quickcontrol.displaydesktop": "Shows or hides the desktop (Win + D).",
+				"hotkey.quickcontrol.mute": "Mutes or unmutes the system volume.",
+				"hotkey.quickcontrol.volumedown": "Lowers the system volume.",
+				"hotkey.quickcontrol.volumeup": "Raises the system volume.",
+			};
+			function connectElgatoStreamDeckSocket(port, uuid, registerEvent, info, actionInfo) {
+				const socket = new WebSocket("ws://127.0.0.1:" + port);
+				socket.onopen = () => socket.send(JSON.stringify({ event: registerEvent, uuid }));
+				const action = JSON.parse(actionInfo).action || "";
+				const key = action.replace("com.hotspot.streamdock.", "");
+				document.getElementById("description").textContent = DESCRIPTIONS[key] || "";
+			}
+		</script>
+		<script src="i18n.js"></script>
+	</head>
+	<body>
+		<div class="sdpi-item"><div class="sdpi-item-label">Action</div><div id="description" class="sdpi-item-value"></div></div>
+		<div class="sdpi-item"><div class="sdpi-item-label">Settings</div><div class="sdpi-item-value">This action has no settings.</div></div>
+	</body>
+</html>

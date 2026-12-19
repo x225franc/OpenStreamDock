@@ -374,6 +374,398 @@
 			"Tooltip": "Press for play/pause, rotate for previous/next track",
 			"UUID": "com.amansprojects.starterpack.multimedia",
 			"PropertyInspectorPath": "propertyInspector/multimedia.html"
+		},
+		{
+			"Name": "Calculator",
+			"Icon": "icons/q_calculator.png",
+			"Tooltip": "Open the calculator",
+			"UUID": "com.hotspot.streamdock.quicktool.calculator",
+			"Controllers": [
+				"Keypad"
+			],
+			"PropertyInspectorPath": "propertyInspector/quick.html",
+			"States": [
+				{
+					"Image": "icons/btn_q_calculator.png",
+					"TitleAlignment": "bottom"
+				}
+			],
+			"SupportedInMultiActions": true
+		},
+		{
+			"Name": "Emoticons",
+			"Icon": "icons/q_emoticons.png",
+			"Tooltip": "Open the emoticons",
+			"UUID": "com.hotspot.streamdock.hotkey.quicktool.emoticons",
+			"Controllers": [
+				"Keypad"
+			],
+			"PropertyInspectorPath": "propertyInspector/quick.html",
+			"States": [
+				{
+					"Image": "icons/btn_q_emoticons.png",
+					"TitleAlignment": "bottom"
+				}
+			],
+			"SupportedInMultiActions": true
+		},
+		{
+			"Name": "Mail",
+			"Icon": "icons/q_mail.png",
+			"Tooltip": "Open the mail",
+			"UUID": "com.hotspot.streamdock.quicktool.mail",
+			"Controllers": [
+				"Keypad"
+			],
+			"PropertyInspectorPath": "propertyInspector/quick.html",
+			"States": [
+				{
+					"Image": "icons/btn_q_mail.png",
+					"TitleAlignment": "bottom"
+				}
+			],
+			"SupportedInMultiActions": true
+		},
+		{
+			"Name": "Music",
+			"Icon": "icons/q_music.png",
+			"Tooltip": "Turn on the music",
+			"UUID": "com.hotspot.streamdock.quicktool.music",
+			"Controllers": [
+				"Keypad"
+			],
+			"PropertyInspectorPath": "propertyInspector/quick.html",
+			"States": [
+				{
+					"Image": "icons/btn_q_music.png",
+					"TitleAlignment": "bottom"
+				}
+			],
+			"SupportedInMultiActions": true
+		},
+		{
+			"Name": "Home page",
+			"Icon": "icons/q_homepage.png",
+			"Tooltip": "Open the home page",
+			"UUID": "com.hotspot.streamdock.quicktool.homepage",
+			"Controllers": [
+				"Keypad"
+			],
+			"PropertyInspectorPath": "propertyInspector/quick.html",
+			"States": [
+				{
+					"Image": "icons/btn_q_homepage.png",
+					"TitleAlignment": "bottom"
+				}
+			],
+			"SupportedInMultiActions": true
+		},
+		{
+			"Name": "Notification",
+			"Icon": "icons/q_notification.png",
+			"Tooltip": "Open notification",
+			"UUID": "com.hotspot.streamdock.hotkey.quicktool.notification",
+			"Controllers": [
+				"Keypad"
+			],
+			"PropertyInspectorPath": "propertyInspector/quick.html",
+			"States": [
+				{
+					"Image": "icons/btn_q_notification.png",
+					"TitleAlignment": "bottom"
+				}
+			],
+			"SupportedInMultiActions": true
+		},
+		{
+			"Name": "Task Manager",
+			"Icon": "icons/q_taskmanager.png",
+			"Tooltip": "Open the task manager",
+			"UUID": "com.hotspot.streamdock.hotkey.quicktool.taskmanager",
+			"Controllers": [
+				"Keypad"
+			],
+			"PropertyInspectorPath": "propertyInspector/quick.html",
+			"States": [
+				{
+					"Image": "icons/btn_q_taskmanager.png",
+					"TitleAlignment": "bottom"
+				}
+			],
+			"SupportedInMultiActions": true
+		},
+		{
+			"Name": "Control panel",
+			"Icon": "icons/q_controlpanel.png",
+			"Tooltip": "Open the Control panel",
+			"UUID": "com.hotspot.streamdock.quicktool.controlpanel",
+			"Controllers": [
+				"Keypad"
+			],
+			"PropertyInspectorPath": "propertyInspector/quick.html",
+			"States": [
+				{
+					"Image": "icons/btn_q_controlpanel.png",
+					"TitleAlignment": "bottom"
+				}
+			],
+			"SupportedInMultiActions": true
+		},
+		{
+			"Name": "Search bar",
+			"Icon": "icons/q_searchbar.png",
+			"Tooltip": "Open the search bar",
+			"UUID": "com.hotspot.streamdock.hotkey.quicktool.searchbar",
+			"Controllers": [
+				"Keypad"
+			],
+			"PropertyInspectorPath": "propertyInspector/quick.html",
+			"States": [
+				{
+					"Image": "icons/btn_q_searchbar.png",
+					"TitleAlignment": "bottom"
+				}
+			],
+			"SupportedInMultiActions": true
+		},
+		{
+			"Name": "Sleep",
+			"Icon": "icons/q_sleep.png",
+			"Tooltip": "Put your PC to sleep, or hibernate if your PC supports hibernation",
+			"UUID": "com.hotspot.streamdock.quickcontrol.sleep",
+			"Controllers": [
+				"Keypad"
+			],
+			"PropertyInspectorPath": "propertyInspector/quick.html",
+			"States": [
+				{
+					"Image": "icons/btn_q_sleep.png",
+					"TitleAlignment": "bottom"
+				}
+			],
+			"SupportedInMultiActions": true
+		},
+		{
+			"Name": "Microphone",
+			"Icon": "icons/q_microphone.png",
+			"Tooltip": "Mute/unmute the microphone",
+			"UUID": "com.hotspot.streamdock.quickcontrol.microphone",
+			"Controllers": [
+				"Keypad",
+				"Encoder"
+			],
+			"PropertyInspectorPath": "propertyInspector/quick.html",
+			"States": [
+				{
+					"Image": "icons/btn_q_microphone.png",
+					"TitleAlignment": "bottom"
+				}
+			],
+			"SupportedInMultiActions": true
+		},
+		{
+			"Name": "Switch screen",
+			"Icon": "icons/q_switchscreen.png",
+			"Tooltip": "Switch screen",
+			"UUID": "com.hotspot.streamdock.hotkey.quickcontrol.switchscreen",
+			"Controllers": [
+				"Keypad"
+			],
+			"PropertyInspectorPath": "propertyInspector/quick.html",
+			"States": [
+				{
+					"Image": "icons/btn_q_switchscreen.png",
+					"TitleAlignment": "bottom"
+				}
+			],
+			"SupportedInMultiActions": true
+		},
+		{
+			"Name": "Speech recognition",
+			"Icon": "icons/q_speech.png",
+			"Tooltip": "Turn on speech recognition",
+			"UUID": "com.hotspot.streamdock.hotkey.quickcontrol.speechrecognition",
+			"Controllers": [
+				"Keypad"
+			],
+			"PropertyInspectorPath": "propertyInspector/quick.html",
+			"States": [
+				{
+					"Image": "icons/btn_q_speech.png",
+					"TitleAlignment": "bottom"
+				}
+			],
+			"SupportedInMultiActions": true
+		},
+		{
+			"Name": "Display desktop",
+			"Icon": "icons/q_desktop.png",
+			"Tooltip": "Display the desktop",
+			"UUID": "com.hotspot.streamdock.hotkey.quickcontrol.displaydesktop",
+			"Controllers": [
+				"Keypad"
+			],
+			"PropertyInspectorPath": "propertyInspector/quick.html",
+			"States": [
+				{
+					"Image": "icons/btn_q_desktop.png",
+					"TitleAlignment": "bottom"
+				}
+			],
+			"SupportedInMultiActions": true
+		},
+		{
+			"Name": "Mute",
+			"Icon": "icons/q_mute.png",
+			"Tooltip": "Mute",
+			"UUID": "com.hotspot.streamdock.hotkey.quickcontrol.mute",
+			"Controllers": [
+				"Keypad"
+			],
+			"PropertyInspectorPath": "propertyInspector/quick.html",
+			"States": [
+				{
+					"Image": "icons/btn_q_mute.png",
+					"TitleAlignment": "bottom"
+				}
+			],
+			"SupportedInMultiActions": true
+		},
+		{
+			"Name": "Lower the volume",
+			"Icon": "icons/q_volumedown.png",
+			"Tooltip": "Lower the volume",
+			"UUID": "com.hotspot.streamdock.hotkey.quickcontrol.volumedown",
+			"Controllers": [
+				"Keypad"
+			],
+			"PropertyInspectorPath": "propertyInspector/quick.html",
+			"States": [
+				{
+					"Image": "icons/btn_q_volumedown.png",
+					"TitleAlignment": "bottom"
+				}
+			],
+			"SupportedInMultiActions": true
+		},
+		{
+			"Name": "Increase the volume",
+			"Icon": "icons/q_volumeup.png",
+			"Tooltip": "Increase the volume",
+			"UUID": "com.hotspot.streamdock.hotkey.quickcontrol.volumeup",
+			"Controllers": [
+				"Keypad"
+			],
+			"PropertyInspectorPath": "propertyInspector/quick.html",
+			"States": [
+				{
+					"Image": "icons/btn_q_volumeup.png",
+					"TitleAlignment": "bottom"
+				}
+			],
+			"SupportedInMultiActions": true
+		},
+		{
+			"Name": "Back",
+			"Icon": "icons/q_browser_back.png",
+			"Tooltip": "Return to the previous page",
+			"UUID": "com.hotspot.streamdock.hotkey.browser.back",
+			"Controllers": [
+				"Keypad"
+			],
+			"PropertyInspectorPath": "propertyInspector/quick.html",
+			"States": [
+				{
+					"Image": "icons/btn_q_browser_back.png",
+					"TitleAlignment": "bottom"
+				}
+			],
+			"SupportedInMultiActions": true
+		},
+		{
+			"Name": "Forward",
+			"Icon": "icons/q_browser_forward.png",
+			"Tooltip": "Go to the next page",
+			"UUID": "com.hotspot.streamdock.hotkey.browser.forward",
+			"Controllers": [
+				"Keypad"
+			],
+			"PropertyInspectorPath": "propertyInspector/quick.html",
+			"States": [
+				{
+					"Image": "icons/btn_q_browser_forward.png",
+					"TitleAlignment": "bottom"
+				}
+			],
+			"SupportedInMultiActions": true
+		},
+		{
+			"Name": "Refresh",
+			"Icon": "icons/q_browser_refresh.png",
+			"Tooltip": "Refresh the current page",
+			"UUID": "com.hotspot.streamdock.hotkey.browser.refresh",
+			"Controllers": [
+				"Keypad"
+			],
+			"PropertyInspectorPath": "propertyInspector/quick.html",
+			"States": [
+				{
+					"Image": "icons/btn_q_browser_refresh.png",
+					"TitleAlignment": "bottom"
+				}
+			],
+			"SupportedInMultiActions": true
+		},
+		{
+			"Name": "Collect",
+			"Icon": "icons/q_browser_collect.png",
+			"Tooltip": "Bookmark the current page",
+			"UUID": "com.hotspot.streamdock.hotkey.browser.collect",
+			"Controllers": [
+				"Keypad"
+			],
+			"PropertyInspectorPath": "propertyInspector/quick.html",
+			"States": [
+				{
+					"Image": "icons/btn_q_browser_collect.png",
+					"TitleAlignment": "bottom"
+				}
+			],
+			"SupportedInMultiActions": true
+		},
+		{
+			"Name": "UDP",
+			"Icon": "icons/sd_udp.png",
+			"Tooltip": "Send a UDP packet",
+			"UUID": "com.hotspot.streamdock.network.udp",
+			"Controllers": [
+				"Keypad"
+			],
+			"PropertyInspectorPath": "propertyInspector/udp.html",
+			"States": [
+				{
+					"Image": "icons/btn_sd_udp.png",
+					"TitleAlignment": "bottom"
+				}
+			],
+			"SupportedInMultiActions": true
+		},
+		{
+			"Name": "vMix Shortcut",
+			"Icon": "icons/sd_vmix.png",
+			"Tooltip": "Control your vMix",
+			"UUID": "com.hotspot.streamdock.vmix.shortcut",
+			"Controllers": [
+				"Keypad"
+			],
+			"PropertyInspectorPath": "propertyInspector/vmix.html",
+			"States": [
+				{
+					"Image": "icons/btn_sd_vmix.png",
+					"TitleAlignment": "bottom"
+				}
+			],
+			"SupportedInMultiActions": true
 		}
 	]
 }

@@ -9,6 +9,9 @@
 	let mouse = { x: 0, y: 0 };
 	let start: { x: number; y: number } | null = null;
 	let rgb: [number, number, number] = [0, 0, 0];
+	// The window is resized after it is created: the size is followed, not read once.
+	let innerWidth = window.innerWidth;
+	let innerHeight = window.innerHeight;
 
 	const ZOOM = 6;
 	const LW = 175;
@@ -26,7 +29,7 @@
 		sample.getContext("2d", { willReadFrequently: true })!.drawImage(img, 0, 0);
 	}
 
-	$: ratio = img?.naturalWidth ? img.naturalWidth / window.innerWidth : 1;
+	$: ratio = img?.naturalWidth ? img.naturalWidth / innerWidth : 1;
 	$: sel = start ? { x: Math.min(start.x, mouse.x), y: Math.min(start.y, mouse.y), w: Math.abs(mouse.x - start.x), h: Math.abs(mouse.y - start.y) } : null;
 
 	function move(event: MouseEvent) {
@@ -66,11 +69,11 @@
 		invoke("finish_capture", { data: null });
 	}
 
-	$: loupeLeft = mouse.x + 20 + LW > window.innerWidth ? mouse.x - LW - 20 : mouse.x + 20;
-	$: loupeTop = mouse.y + 20 + LH + 44 > window.innerHeight ? mouse.y - LH - 64 : mouse.y + 20;
+	$: loupeLeft = mouse.x + 20 + LW > innerWidth ? mouse.x - LW - 20 : mouse.x + 20;
+	$: loupeTop = mouse.y + 20 + LH + 44 > innerHeight ? mouse.y - LH - 64 : mouse.y + 20;
 </script>
 
-<svelte:window on:keydown={(e) => e.key == "Escape" && cancel()} on:contextmenu|preventDefault />
+<svelte:window bind:innerWidth bind:innerHeight on:keydown={(e) => e.key == "Escape" && cancel()} on:contextmenu|preventDefault />
 
 <div class="fixed inset-0 overflow-hidden cursor-crosshair select-none" on:mousemove={move} on:mousedown={down} on:mouseup={up} role="presentation">
 	{#if src}

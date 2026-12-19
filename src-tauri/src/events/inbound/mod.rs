@@ -68,6 +68,15 @@ pub enum InboundEventType {
 	SendToPlugin(ContextAndPayloadEvent<serde_json::Value>),
 	SwitchProfile(misc::SwitchProfileEvent),
 	DeviceBrightness(misc::DeviceBrightnessEvent),
+	// Stream Dock's own events, used by its plugins.
+	SetBackground(misc::BackgroundEvent),
+	StopBackground(misc::BackgroundEvent),
+	/// The same, sent from an action (it names its key instead of the device).
+	#[serde(rename = "setBackGround")]
+	SetBackGround(ContextAndPayloadEvent<misc::BackgroundPayload>),
+	/// Events that only make sense in Stream Dock (touch bar, account information, registration...): they are accepted and ignored.
+	#[serde(other)]
+	Unsupported,
 }
 
 pub async fn process_incoming_message(data: Result<Message, Error>, uuid: &str, skip_auth: bool) {
@@ -166,6 +175,10 @@ pub async fn process_incoming_message(data: Result<Message, Error>, uuid: &str, 
 			InboundEventType::SendToPlugin(_) => Ok(()),
 			InboundEventType::SwitchProfile(event) => misc::switch_profile(event).await,
 			InboundEventType::DeviceBrightness(event) => misc::device_brightness(event).await,
+			InboundEventType::SetBackground(event) => misc::set_background(event).await,
+			InboundEventType::StopBackground(event) => misc::stop_background(event).await,
+			InboundEventType::SetBackGround(event) => misc::set_background(misc::BackgroundEvent { device: event.context.device.clone(), payload: Some(event.payload) }).await,
+			InboundEventType::Unsupported => Ok(()),
 		} && !error.to_string().contains("closed connection")
 		{
 			warn!("Failed to process incoming event from plugin: {}", error);

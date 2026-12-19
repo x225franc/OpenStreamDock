@@ -65,6 +65,29 @@ pub fn is_flatpak() -> bool {
 }
 
 /// Restart the application.
+/// A message for the user, shown by the interface inside the window (not by the operating system).
+#[derive(Clone, Serialize)]
+pub struct AppDialog {
+	pub title: String,
+	pub text: String,
+	/// "info", "warning" or "error".
+	pub kind: &'static str,
+}
+
+static PENDING_DIALOGS: std::sync::Mutex<Vec<AppDialog>> = std::sync::Mutex::new(Vec::new());
+
+/// Queues a message and tells the interface to come and get it. If the interface is not up yet, it takes the queue when it starts.
+pub fn show_dialog(app: &tauri::AppHandle, title: impl Into<String>, text: impl Into<String>, kind: &'static str) {
+	use tauri::Emitter;
+	PENDING_DIALOGS.lock().unwrap().push(AppDialog { title: title.into(), text: text.into(), kind });
+	let _ = app.emit("app-dialog", ());
+}
+
+#[tauri::command]
+pub fn take_pending_dialogs() -> Vec<AppDialog> {
+	std::mem::take(&mut *PENDING_DIALOGS.lock().unwrap())
+}
+
 pub fn restart(app: &tauri::AppHandle) -> ! {
 	#[cfg(windows)]
 	futures::executor::block_on(tokio::task::unconstrained(crate::plugins::deactivate_plugins()));
@@ -165,6 +188,10 @@ pub struct ActionState {
 	pub stroke_size: FontSize,
 	#[serde(alias = "FontUnderline")]
 	pub underline: bool,
+	// Note: this is not a real manifest property; it is only used internally. Set when the user edits the title style of this
+	// key with the "T" editor: only then does the key ignore the global style (Settings > Style).
+	#[serde(alias = "TitleCustom")]
+	pub title_custom: bool,
 }
 
 impl Default for ActionState {
@@ -186,6 +213,7 @@ impl Default for ActionState {
 			size: FontSize(16),
 			stroke_size: FontSize(3),
 			underline: false,
+			title_custom: false,
 		}
 	}
 }
@@ -502,6 +530,45 @@ pub static CATEGORIES: LazyLock<RwLock<HashMap<String, Category>>> = LazyLock::n
 					}
 				))
 				.unwrap(),
+				serde_json::from_value(serde_json::json!(
+					{
+						"name": "Multi Action ActionTrigger",
+						"icon": "opendeck/streamdock/ActionTrigger.png",
+						"plugin": "opendeck",
+						"uuid": "com.hotspot.streamdock.multiactions.ActionTrigger",
+						"tooltip": "Press, turn left and turn right each run their own action",
+						"controllers": [ "Encoder" ],
+						"states": [ { "image": "opendeck/streamdock/ActionTrigger.png" } ],
+						"supported_in_multi_actions": false
+					}
+				))
+				.unwrap(),
+				serde_json::from_value(serde_json::json!(
+					{
+						"name": "Multi Action ActionWheel",
+						"icon": "opendeck/streamdock/ActionWheel.png",
+						"plugin": "opendeck",
+						"uuid": "com.hotspot.streamdock.multiactions.ActionWheel",
+						"tooltip": "Turn to choose an action, press to run it",
+						"controllers": [ "Encoder" ],
+						"states": [ { "image": "opendeck/streamdock/ActionWheel.png" } ],
+						"supported_in_multi_actions": false
+					}
+				))
+				.unwrap(),
+				serde_json::from_value(serde_json::json!(
+					{
+						"name": "KnobOperatingGroup",
+						"icon": "opendeck/streamdock/KnobGroup.png",
+						"plugin": "opendeck",
+						"uuid": "com.hotspot.streamdock.system.KnobOperatingGroup",
+						"tooltip": "Press to choose an action, turn to run it",
+						"controllers": [ "Encoder" ],
+						"states": [ { "image": "opendeck/streamdock/KnobGroup.png" } ],
+						"supported_in_multi_actions": false
+					}
+				))
+				.unwrap(),
 			],
 		},
 	);
@@ -528,6 +595,41 @@ pub static CATEGORIES: LazyLock<RwLock<HashMap<String, Category>>> = LazyLock::n
 					"name": "Next Page", "icon": "opendeck/streamdock/nextPage.png", "plugin": "opendeck",
 					"uuid": "com.hotspot.streamdock.page.next", "tooltip": "Go to the next page",
 					"controllers": [ "Keypad" ], "states": [ { "image": "opendeck/streamdock/btn_nextPage.png" } ],
+					"supported_in_multi_actions": false
+				}))
+				.unwrap(),
+				serde_json::from_value(serde_json::json!({
+					"name": "Go to Page", "icon": "opendeck/streamdock/goToPage.png", "plugin": "opendeck",
+					"uuid": "com.hotspot.streamdock.page.goto", "tooltip": "Jump to a page of the profile",
+					"controllers": [ "Keypad" ], "states": [ { "image": "opendeck/streamdock/btn_gotoPage.png" } ],
+					"supported_in_multi_actions": false
+				}))
+				.unwrap(),
+				serde_json::from_value(serde_json::json!({
+					"name": "Page Indicator", "icon": "opendeck/streamdock/pageIndicator.png", "plugin": "opendeck",
+					"uuid": "com.hotspot.streamdock.page.indicator", "tooltip": "Shows the current page and the number of pages",
+					"controllers": [ "Keypad" ], "states": [ { "image": "opendeck/streamdock/btn_pageIndicator.png" } ],
+					"supported_in_multi_actions": false
+				}))
+				.unwrap(),
+				serde_json::from_value(serde_json::json!({
+					"name": "Device Sleep", "icon": "opendeck/streamdock/devSleep.png", "plugin": "opendeck",
+					"uuid": "com.hotspot.streamdock.device.devsleep", "tooltip": "Put the screens of the device to sleep",
+					"controllers": [ "Keypad" ], "states": [ { "image": "opendeck/streamdock/btn_devSleep.png" } ],
+					"supported_in_multi_actions": true
+				}))
+				.unwrap(),
+				serde_json::from_value(serde_json::json!({
+					"name": "Create Folder", "icon": "opendeck/streamdock/folder.png", "plugin": "opendeck",
+					"uuid": "com.hotspot.streamdock.profile.openchild", "tooltip": "Opens a folder: a profile of its own",
+					"controllers": [ "Keypad" ], "states": [ { "image": "opendeck/streamdock/btn_folder.png" } ],
+					"supported_in_multi_actions": false
+				}))
+				.unwrap(),
+				serde_json::from_value(serde_json::json!({
+					"name": "Go back", "icon": "opendeck/streamdock/goBack.png", "plugin": "opendeck",
+					"uuid": "com.hotspot.streamdock.profile.backtoparent", "tooltip": "Returns to the profile the folder was opened from",
+					"controllers": [ "Keypad" ], "states": [ { "image": "opendeck/streamdock/btn_goBack.png" } ],
 					"supported_in_multi_actions": false
 				}))
 				.unwrap(),

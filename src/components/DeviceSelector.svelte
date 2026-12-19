@@ -32,7 +32,15 @@
 		registered = [];
 	}
 
-	listen("switch_profile", async ({ payload }: { payload: { device: string; profile: string } }) => {
+	listen("switch_profile", async ({ payload: requested }: { payload: { device: string; profile: string } }) => {
+		// Only an existing profile is shown: asking for a missing one used to create an empty profile. A profile with pages opens on its first page.
+		const known: string[] = await invoke("get_profiles", { device: requested.device });
+		const target = requested.profile.startsWith("__folder_") || known.includes(requested.profile) ? requested.profile : known.includes(`${requested.profile}/Page 1`) ? `${requested.profile}/Page 1` : null;
+		if (!target) {
+			console.warn(`Switch Profile: no profile named "${requested.profile}" on ${requested.device}`);
+			return;
+		}
+		const payload = { device: requested.device, profile: target };
 		if (payload.device == value) {
 			$profileManager?.setProfile(payload.profile);
 		} else {

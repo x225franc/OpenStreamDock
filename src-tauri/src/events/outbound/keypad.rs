@@ -21,6 +21,97 @@ struct KeyEvent {
 	payload: GenericInstancePayload,
 }
 
+/// Runs a child action once, as a press of a key (what Stream Dock's `performAction` does for each child of a knob action).
+pub async fn perform_child(child: &crate::shared::ActionInstance) -> Result<(), anyhow::Error> {
+	if child.action.uuid == "com.hotspot.streamdock.multiactions.delay" {
+		let wait = child.settings.get("delay").and_then(|v| v.as_u64()).unwrap_or(500);
+		tokio::time::sleep(Duration::from_millis(wait)).await;
+		return Ok(());
+	}
+	for event in ["keyDown", "keyUp"] {
+		send_to_plugin(
+			&child.action.plugin,
+			&KeyEvent {
+				event,
+				action: child.action.uuid.clone(),
+				context: child.context.clone(),
+				device: child.context.device.clone(),
+				payload: GenericInstancePayload::new(child),
+			},
+		)
+		.await?;
+		if event == "keyDown" {
+			tokio::time::sleep(Duration::from_millis(60)).await;
+		}
+	}
+	Ok(())
+}
+
+/// Runs every step of a Multi Action once, then flips the two-state children (as a normal press would).
+async fn run_multiaction_once(device: &str, context: &Context, children: &[crate::shared::ActionInstance], delays: &[u64]) -> Result<(), anyhow::Error> {
+	for (i, child) in children.iter().enumerate() {
+		// Stream Dock's Delay step only waits; it has nothing to send.
+		if child.action.uuid == "com.hotspot.streamdock.multiactions.delay" {
+			let wait = child.settings.get("delay").and_then(|v| v.as_u64()).unwrap_or(500);
+			tokio::time::sleep(Duration::from_millis(wait)).await;
+			continue;
+		}
+		send_to_plugin(
+			&child.action.plugin,
+			&KeyEvent {
+				event: "keyDown",
+				action: child.action.uuid.clone(),
+				context: child.context.clone(),
+				device: child.context.device.clone(),
+				payload: GenericInstancePayload::new(child),
+			},
+		)
+		.await?;
+
+		tokio::time::sleep(Duration::from_millis(100)).await;
+
+		send_to_plugin(
+			&child.action.plugin,
+			&KeyEvent {
+				event: "keyUp",
+				action: child.action.uuid.clone(),
+				context: child.context.clone(),
+				device: child.context.device.clone(),
+				payload: GenericInstancePayload::new(child),
+			},
+		)
+		.await?;
+
+		let delay = delays.get(i).copied().unwrap_or(100);
+		if delay > 0 {
+			tokio::time::sleep(Duration::from_millis(delay)).await;
+		}
+	}
+
+	let mut locks = acquire_locks_mut().await;
+
+	if let Some(instance) = get_slot_mut(&context, &mut locks).await?
+		&& let Some(children) = &mut instance.children
+	{
+		for child in &mut *children {
+			if child.states.len() == 2 && !child.action.disable_automatic_states {
+				child.current_state = (child.current_state + 1) % (child.states.len() as u16);
+			}
+		}
+
+		for child in children.iter().map(|x| x.context.clone()).collect::<Vec<_>>() {
+			let _ = update_state(crate::APP_HANDLE.get().unwrap(), child, &mut locks).await;
+		}
+	}
+
+	let mut locks = acquire_locks_mut().await;
+	mark_profile_stale(device, &mut locks).await?;
+	Ok(())
+}
+
+/// The loops that are running, by key: pressing the key again stops its loop (Stream Dock's `stopMultiThreadControlList`).
+static LOOPS: LazyLock<DashMap<String, std::sync::Arc<std::sync::atomic::AtomicBool>>> = LazyLock::new(DashMap::new);
+
 pub async fn key_down(device: &str, key: u8) -> Result<(), anyhow::Error> {
 	let mut locks = acquire_locks_mut().await;
 	let selected_profile = locks.device_stores.get_selected_profile(device)?;
@@ -44,64 +135,48 @@ pub async fn key_down(device: &str, key: u8) -> Result<(), anyhow::Error> {
 			.map(|arr| arr.iter().filter_map(|v| v.as_u64()).collect())
 			.unwrap_or_default();
 
+		// Stream Dock's cycle options: "Open loop" repeats the steps, "Number of cycles" limits the repetitions (0 = until the key is
+		// pressed again) and "Loop delay" waits between two cycles. A loop also ends when another page or profile is shown.
+		let cycle = instance.settings.get("cycle").and_then(|v| v.as_bool()).unwrap_or(false);
+		let cycle_number = instance.settings.get("cycleNumber").and_then(|v| v.as_u64()).unwrap_or(0);
+		let cycle_delay = instance.settings.get("cycleDelay").and_then(|v| v.as_u64()).unwrap_or(500);
+		let loop_key = format!("{}|{}|{}", context.device, context.profile, context.position);
+
 		drop(locks);
 
-		for (i, child) in children.iter().enumerate() {
-			// Stream Dock's Delay step only waits; it has nothing to send.
-			if child.action.uuid == "com.hotspot.streamdock.multiactions.delay" {
-				let wait = child.settings.get("delay").and_then(|v| v.as_u64()).unwrap_or(500);
-				tokio::time::sleep(Duration::from_millis(wait)).await;
-				continue;
+		if cycle {
+			if let Some((_, running)) = LOOPS.remove(&loop_key) {
+				running.store(false, std::sync::atomic::Ordering::SeqCst);
+				return Ok(());
 			}
-			send_to_plugin(
-				&child.action.plugin,
-				&KeyEvent {
-					event: "keyDown",
-					action: child.action.uuid.clone(),
-					context: child.context.clone(),
-					device: child.context.device.clone(),
-					payload: GenericInstancePayload::new(child),
-				},
-			)
-			.await?;
-
-			tokio::time::sleep(Duration::from_millis(100)).await;
-
-			send_to_plugin(
-				&child.action.plugin,
-				&KeyEvent {
-					event: "keyUp",
-					action: child.action.uuid.clone(),
-					context: child.context.clone(),
-					device: child.context.device.clone(),
-					payload: GenericInstancePayload::new(child),
-				},
-			)
-			.await?;
-
-			let delay = delays.get(i).copied().unwrap_or(100);
-			if delay > 0 {
-				tokio::time::sleep(Duration::from_millis(delay)).await;
-			}
-		}
-
-		let mut locks = acquire_locks_mut().await;
-
-		if let Some(instance) = get_slot_mut(&context, &mut locks).await?
-			&& let Some(children) = &mut instance.children
-		{
-			for child in &mut *children {
-				if child.states.len() == 2 && !child.action.disable_automatic_states {
-					child.current_state = (child.current_state + 1) % (child.states.len() as u16);
+			let running = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
+			LOOPS.insert(loop_key.clone(), running.clone());
+			let (device, context) = (device.to_owned(), context.clone());
+			tokio::spawn(async move {
+				let mut done = 0u64;
+				while running.load(std::sync::atomic::Ordering::SeqCst) {
+					if run_multiaction_once(&device, &context, &children, &delays).await.is_err() {
+						break;
+					}
+					done += 1;
+					if cycle_number > 0 && done >= cycle_number {
+						break;
+					}
+					tokio::time::sleep(Duration::from_millis(cycle_delay)).await;
+					let still_shown = {
+						let mut locks = acquire_locks_mut().await;
+						locks.device_stores.get_selected_profile(&device).map(|p| p == context.profile).unwrap_or(false)
+					};
+					if !still_shown {
+						break;
+					}
 				}
-			}
-
-			for child in children.iter().map(|x| x.context.clone()).collect::<Vec<_>>() {
-				let _ = update_state(crate::APP_HANDLE.get().unwrap(), child, &mut locks).await;
-			}
+				LOOPS.remove(&loop_key);
+			});
+			return Ok(());
 		}
 
-		mark_profile_stale(device, &mut locks).await?;
+		run_multiaction_once(device, &context, &children, &delays).await?;
 	} else if instance.action.uuid == "opendeck.toggleaction" {
 		let children = instance.children.as_ref().unwrap();
 		if children.is_empty() {
@@ -161,6 +236,31 @@ pub async fn key_up(device: &str, key: u8) -> Result<(), anyhow::Error> {
 		let (device, profile, settings) = (context.device.clone(), context.profile.clone(), instance.settings.clone());
 		drop(locks);
 		return crate::pages::scene_shift(&device, &profile, &settings).await;
+	}
+	if instance.action.uuid == crate::pages::GOTO {
+		let number = instance.settings.get("PageIndex").and_then(|v| v.as_u64()).unwrap_or(1).max(1) as u32;
+		let (device, profile) = (context.device.clone(), context.profile.clone());
+		drop(locks);
+		return crate::pages::goto_page(&device, &profile, number).await;
+	}
+	if instance.action.uuid == crate::pages::INDICATOR {
+		return Ok(());
+	}
+	if instance.action.uuid == crate::pages::OPEN_CHILD {
+		let (settings, instance_context) = (instance.settings.clone(), instance.context.clone());
+		drop(locks);
+		return crate::pages::open_folder(&context, &instance_context, &settings).await;
+	}
+	if instance.action.uuid == crate::pages::BACK {
+		let (device, settings) = (context.device.clone(), instance.settings.clone());
+		drop(locks);
+		return crate::pages::back_to_parent(&device, &settings).await;
+	}
+	if instance.action.uuid == "com.hotspot.streamdock.device.devsleep" {
+		let device = context.device.clone();
+		drop(locks);
+		// The panel goes dark; the next press on the device wakes it (Stream Dock: `devsleep`).
+		return crate::device_sleep::sleep_device(device).await;
 	}
 	if crate::pages::is_page_action(&instance.action.uuid) {
 		let step = if instance.action.uuid == crate::pages::PREVIOUS { -1 } else { 1 };

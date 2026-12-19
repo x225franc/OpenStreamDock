@@ -13,6 +13,7 @@ export type Settings = {
 	developer: boolean;
 	disableelgato: boolean;
 	always_on_top: boolean;
+	knob_boost: number;
 	title_hidden: boolean;
 	title_position: string;
 	title_font: string;
@@ -30,10 +31,15 @@ import { locale } from "./i18n.ts";
 export const settings: Writable<Settings | null> = writable(null);
 (async () => settings.set(await invoke("get_settings")))();
 export const localisations: Writable<{ [plugin: string]: any } | null> = writable(null);
+let loadedLanguage: string | null = null;
 settings.subscribe(async (value) => {
 	if (value) {
 		await invoke("set_settings", { settings: value });
-		locale.set(value.language);
-		localisations.set(await invoke("get_localisations", { locale: value.language }));
+		// The translations only change with the language: reloading them on every setting made the brightness knob lag.
+		if (value.language !== loadedLanguage) {
+			loadedLanguage = value.language;
+			locale.set(value.language);
+			localisations.set(await invoke("get_localisations", { locale: value.language }));
+		}
 	}
 });

@@ -6,7 +6,7 @@
 		<script>
 			let settings = {};
 			let controller = "Keypad";
-			let socket, context;
+			let socket, context, actionUuid;
 			function save() {
 				socket.send(JSON.stringify({ event: "setSettings", context, payload: settings }));
 			}
@@ -14,9 +14,17 @@
 				socket = new WebSocket("ws://127.0.0.1:" + port);
 				actionInfo = JSON.parse(actionInfo);
 				context = actionInfo.context;
+				actionUuid = actionInfo.action;
 				controller = actionInfo.payload.controller;
 				settings = actionInfo.payload.settings || {};
 				socket.onopen = () => socket.send(JSON.stringify({ event: registerEvent, uuid }));
+				socket.onmessage = (event) => {
+					const message = JSON.parse(event.data);
+					if (message.event == "sendToPropertyInspector" && message.payload && message.payload.path !== undefined) {
+						settings.path = message.payload.path;
+						document.getElementById("path").value = settings.path;
+					}
+				};
 				init();
 			}
 		</script>
@@ -24,12 +32,15 @@
 			function init() {
 				document.getElementById("path").value = settings.path ?? "";
 				document.getElementById("args").value = settings.appArguments ?? "";
+				document.getElementById("show").checked = settings.openShowState !== false;
 			}
 		</script>
+		<script src="i18n.js"></script>
 	</head>
 	<body>
-		<div class="sdpi-item"><div class="sdpi-item-label">Path</div><input id="path" class="sdpi-item-value" placeholder="C:\\Program Files\\App\\app.exe" oninput="settings.path = this.value; save()" /></div>
+		<div class="sdpi-item"><div class="sdpi-item-label">Path</div><div class="sdpi-item-value" style="display:flex;gap:6px;min-width:0"><input id="path" style="flex:1;min-width:0" placeholder="C:\\Program Files\\App\\app.exe" oninput="settings.path = this.value; save()" /><button type="button" onclick="socket.send(JSON.stringify({ event: 'sendToPlugin', action: actionUuid, context, payload: { browse: true } }))">Browse...</button></div></div>
 		<div class="sdpi-item"><div class="sdpi-item-label">Arguments</div><input id="args" class="sdpi-item-value" oninput="settings.appArguments = this.value; save()" /></div>
+		<div class="sdpi-item"><div class="sdpi-item-label"></div><label class="sdpi-item-value" style="display:flex;align-items:center;gap:6px"><input id="show" type="checkbox" checked onchange="settings.openShowState = this.checked; save()" /> Open/Display</label></div>
 
 	</body>
 </html>

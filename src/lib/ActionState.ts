@@ -15,4 +15,5 @@ export type ActionState = {
 	size: number;
 	stroke_size: number;
 	underline: boolean;
+	title_custom: boolean;
 };

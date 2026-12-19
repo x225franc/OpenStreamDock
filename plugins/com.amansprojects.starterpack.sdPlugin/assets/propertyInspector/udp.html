@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<link rel="stylesheet" href="sdpi.css" />
+		<script>
+			let settings = {};
+			let socket, context;
+			function save() {
+				socket.send(JSON.stringify({ event: "setSettings", context, payload: settings }));
+			}
+			function connectElgatoStreamDeckSocket(port, uuid, registerEvent, info, actionInfo) {
+				socket = new WebSocket("ws://127.0.0.1:" + port);
+				actionInfo = JSON.parse(actionInfo);
+				context = actionInfo.context;
+				settings = actionInfo.payload.settings || {};
+				socket.onopen = () => socket.send(JSON.stringify({ event: registerEvent, uuid }));
+				init();
+			}
+			function init() {
+				document.getElementById("ip").value = settings.networkIP ?? "";
+				document.getElementById("port").value = settings.networkPort ?? "";
+				document.getElementById("data").value = settings.networkPacket ?? "";
+			}
+		</script>
+		<script src="i18n.js"></script>
+	</head>
+	<body>
+		<div class="sdpi-item"><div class="sdpi-item-label">IP Address</div><input id="ip" class="sdpi-item-value" oninput="settings.networkIP = this.value; save()" /></div>
+		<div class="sdpi-item"><div class="sdpi-item-label">Port</div><input id="port" class="sdpi-item-value" placeholder="Please enter the port number" oninput="settings.networkPort = this.value; save()" /></div>
+		<div class="sdpi-item"><div class="sdpi-item-label">Data</div><input id="data" class="sdpi-item-value" placeholder="Please enter the data you need to send" oninput="settings.networkPacket = this.value; save()" /></div>
+	</body>
+</html>

@@ -622,3 +622,35 @@ select {
 	-webkit-appearance: media-slider;
 	text-overflow: ellipsis;
 }
+
+/* Stream Dock centres the text of its fields. */
+input.sdpi-item-value,
+select.sdpi-item-value {
+	text-align: center;
+	text-align-last: center;
+}
+
+/* The Elgato stylesheet hides every native checkbox and radio and draws the box on a label: the panels written without that
+   label showed no box at all, so their state could not be seen. A box that has no label after it is drawn natively. */
+input[type="checkbox"]:not(:has(+ label)),
+input[type="radio"]:not(:has(+ label)) {
+	/* undo `input:not([type="range"])` above: it removes the native look, paints a grey bar and forces a 219px minimum width */
+	-webkit-appearance: auto;
+	appearance: auto;
+	background: transparent;
+	display: inline-block;
+	min-width: 0;
+	width: 16px;
+	height: 16px;
+	min-height: 0;
+	margin: 0 6px 0 0;
+	padding: 0;
+	vertical-align: middle;
+	accent-color: #e5482d;
+	cursor: pointer;
+}
+
+/* A label with nothing in it does not get the colon. */
+.sdpi-item-label:empty:after {
+	content: "";
+}

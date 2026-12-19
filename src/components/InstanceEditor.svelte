@@ -14,10 +14,17 @@
 	let bold: boolean;
 	let italic: boolean;
 
+	const bundledFonts = ["Liberation Sans", "Archivo Black", "Comic Neue", "Courier Prime", "Tinos", "Anton", "Liberation Serif", "Open Sans", "Fira Sans"];
 	let fonts: string[] = [];
+	$: allFonts = [...bundledFonts, ...fonts];
 	onMount(async () => {
-		fonts = await invoke("get_fonts");
+		fonts = [...new Set((await invoke("get_fonts")) as string[])].sort((a, b) => a.localeCompare(b));
 	});
+
+	// Editing the title style makes this key ignore the global style of Settings > Style.
+	function custom() {
+		instance.states[state].title_custom = true;
+	}
 
 	let fileInput: HTMLInputElement;
 	let solidColourInput: HTMLInputElement;
@@ -27,6 +34,9 @@
 		const next = (instance.states[state].image_scale || 100) + delta;
 		instance.states[state].image_scale = Math.max(10, Math.min(200, next));
 	}
+
+	// Above this size (a data URL, about 3 MB of GIF) the GIF would bloat the profile file: it is kept as a still image.
+	const MAX_GIF_LENGTH = 4_000_000;
 
 	function handleDrop(event: DragEvent) {
 		event.preventDefault();
@@ -38,6 +48,11 @@
 		reader.onload = async () => {
 			let result = reader.result?.toString();
 			if (result) {
+				// An animated GIF keeps its frames: it is decoded and played by the key, and resized to the screen when it is sent.
+				if (file.type == "image/gif" && result.length < MAX_GIF_LENGTH) {
+					instance.states[state].image_override = result;
+					return;
+				}
 				let resized = await resizeImage(result);
 				if (resized) instance.states[state].image_override = resized;
 				else instance.states[state].image_override = result;
@@ -69,7 +84,7 @@
 		<div class="select-wrapper m-1 w-full">
 			<select class="w-full bg-neutral-600! border-neutral-500!" bind:value={state} aria-label={$t("instance_editor.state")}>
 				{#each instance.states as _, i}
-					<option value={i}>{$t("instance_editor.state.n", { n: i + 1 })}</option>
+					<option value={i}>{$t("instance_editor.state.n", { n: i + 1 })}{instance.action.states[i]?.name ? ` · ${instance.action.states[i].name}` : ""}</option>
 				{/each}
 			</select>
 		</div>
@@ -193,6 +208,10 @@
 				reader.onload = async () => {
 					let result = reader.result?.toString();
 					if (result) {
+						if (fileInput.files?.[0]?.type == "image/gif" && result.length < MAX_GIF_LENGTH) {
+							instance.states[state].image_override = result;
+							return;
+						}
 						let resized = await resizeImage(result);
 						if (resized) instance.states[state].image_override = resized;
 						else instance.states[state].image_override = result;
@@ -219,12 +238,13 @@
 				<input
 					type="color"
 					bind:value={instance.states[state].colour}
+					on:input={custom}
 					class="mr-2 px-0.5 bg-neutral-600 border border-neutral-500 rounded-lg"
 					id="editor-colour"
 				/>
 				<label for="editor-show" class="mr-2">{$t("instance_editor.show")}</label>
-				<input type="checkbox" bind:checked={instance.states[state].show} class="mr-4 mt-1 scale-125" id="editor-show" />
-				<select bind:value={instance.states[state].alignment} class="px-1! py-0.5!" aria-label={$t("instance_editor.alignment")}>
+				<input type="checkbox" bind:checked={instance.states[state].show} on:change={custom} class="mr-4 mt-1 scale-125" id="editor-show" />
+				<select bind:value={instance.states[state].alignment} on:change={custom} class="px-1! py-0.5!" aria-label={$t("instance_editor.alignment")}>
 					<option value="top">{$t("instance_editor.alignment.top")}</option>
 					<option value="middle">{$t("instance_editor.alignment.middle")}</option>
 					<option value="bottom">{$t("instance_editor.alignment.bottom")}</option>
@@ -248,35 +268,37 @@
 			</div>
 			<div class="flex flex-row items-center">
 				<label for="editor-font" class="mr-2">{$t("instance_editor.font")}</label>
-				<input
-					list="families"
+				<!-- A plain <input list> only offers the fonts that match what is typed, so with "Segoe UI" in the field it showed nothing else. -->
+				<select
 					bind:value={instance.states[state].family}
-					placeholder={$t("instance_editor.font.placeholder")}
+					on:change={custom}
 					class="w-full px-1 text-neutral-300 bg-neutral-600 border border-neutral-500 rounded-lg"
 					id="editor-font"
-				/>
-				<datalist id="families">
-					<option value="Liberation Sans">Liberation Sans</option>
-					<option value="Archivo Black">Archivo Black</option>
-					<option value="Comic Neue">Comic Neue</option>
-					<option value="Courier Prime">Courier Prime</option>
-					<option value="Tinos">Tinos</option>
-					<option value="Anton">Anton</option>
-					<option value="Liberation Serif">Liberation Serif</option>
-					<option value="Open Sans">Open Sans</option>
-					<option value="Fira Sans">Fira Sans</option>
-					<option disabled>──────────</option>
-					{#each fonts as font}
-						<option value={font}>{font}</option>
-					{/each}
-				</datalist>
+				>
+					{#if instance.states[state].family && !allFonts.includes(instance.states[state].family)}
+						<option value={instance.states[state].family}>{instance.states[state].family}</option>
+					{/if}
+					<optgroup label="OpenStreamDock">
+						{#each bundledFonts as font}
+							<option value={font} style="font-family: '{font}'">{font}</option>
+						{/each}
+					</optgroup>
+					<optgroup label="Windows">
+						{#each fonts as font}
+							<option value={font} style="font-family: '{font}'">{font}</option>
+						{/each}
+					</optgroup>
+				</select>
 			</div>
 			<div class="flex flex-row items-center">
 				<label for="editor-bold" class="mr-3 font-bold">B</label>
 				<input
 					type="checkbox"
 					bind:checked={bold}
-					on:change={() => (instance.states[state].style = bold && italic ? "Bold Italic" : bold ? "Bold" : italic ? "Italic" : "Regular")}
+					on:change={() => {
+						custom();
+						instance.states[state].style = bold && italic ? "Bold Italic" : bold ? "Bold" : italic ? "Italic" : "Regular";
+					}}
 					class="mr-4 mt-1 scale-125"
 					id="editor-bold"
 				/>
@@ -284,16 +306,20 @@
 				<input
 					type="checkbox"
 					bind:checked={italic}
-					on:change={() => (instance.states[state].style = bold && italic ? "Bold Italic" : bold ? "Bold" : italic ? "Italic" : "Regular")}
+					on:change={() => {
+						custom();
+						instance.states[state].style = bold && italic ? "Bold Italic" : bold ? "Bold" : italic ? "Italic" : "Regular";
+					}}
 					class="mr-4 mt-1 scale-125"
 					id="editor-italic"
 				/>
 				<label for="editor-underline" class="mr-3 underline">U</label>
-				<input type="checkbox" bind:checked={instance.states[state].underline} class="mr-4 mt-1 scale-125" id="editor-underline" />
+				<input type="checkbox" bind:checked={instance.states[state].underline} on:change={custom} class="mr-4 mt-1 scale-125" id="editor-underline" />
 				<label for="editor-size" class="mr-2">{$t("instance_editor.font.size")}</label>
 				<input
 					type="number"
 					bind:value={instance.states[state].size}
+					on:input={custom}
 					class="px-0.5 w-14 text-neutral-300 bg-neutral-600 border border-neutral-500 rounded-lg"
 					id="editor-size"
 				/>

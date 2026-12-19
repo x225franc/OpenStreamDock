@@ -12,13 +12,13 @@
 
 	import { t } from "$lib/i18n";
 	import { portal } from "$lib/portal";
-	import { copiedItem, inspectedInstance, inspectedParentAction, openContextMenu } from "$lib/propertyInspector";
-	import { CanvasLock, renderImage } from "$lib/rendererHelper";
+	import { copiedItem, inspectedInstance, inspectedParentAction, isParentAction, openContextMenu } from "$lib/propertyInspector";
+	import { CanvasLock, decodeGif, isGif, renderImage, type GifFrames } from "$lib/rendererHelper";
 	import { settings } from "$lib/settings";
 
 	import { invoke } from "@tauri-apps/api/core";
 	import { listen } from "@tauri-apps/api/event";
-	import { tick } from "svelte";
+	import { onDestroy, tick } from "svelte";
 
 	export let context: Context | null;
 	export let label: string = "";
@@ -43,12 +43,28 @@
 	export let round: boolean = false;
 	let pressed: boolean = false;
 
+	// Page Indicator: the key shows "page/total" of the profile it is on.
+	let pageLabel = "";
+	async function refreshPageLabel(device: string, profile: string) {
+		try {
+			const profiles: string[] = await invoke("get_profiles", { device });
+			const folder = profile.includes("/") ? profile.split("/")[0] : "";
+			const total = folder ? profiles.filter((id) => id.startsWith(`${folder}/Page `)).length : 1;
+			const number = Number(profile.match(/Page (\d+)$/)?.[1] ?? 1);
+			pageLabel = `${number}/${Math.max(total, 1)}`;
+		} catch {}
+	}
+	$: if (slot?.action.uuid == "com.hotspot.streamdock.page.indicator" && context) refreshPageLabel(context.device, context.profile);
+
 	let state: ActionState | undefined;
 	$: {
 		if (!slot) {
 			state = undefined;
 		} else {
 			state = slot.states[slot.current_state];
+			if (slot.action.uuid == "com.hotspot.streamdock.page.indicator" && state && (slot.settings as any)?.ShowPageNum !== false && pageLabel) {
+				state = { ...state, text: pageLabel, text_override: pageLabel, show: true };
+			}
 		}
 	}
 
@@ -67,7 +83,7 @@
 			$inspectedInstance = context;
 			return;
 		}
-		if (slot.action.uuid == "opendeck.multiaction" || slot.action.uuid == "opendeck.toggleaction") {
+		if (isParentAction(slot.action.uuid)) {
 			$inspectedParentAction = context;
 		} else {
 			$inspectedInstance = slot.context;
@@ -80,7 +96,7 @@
 			$inspectedInstance = context;
 			return;
 		}
-		if (slot.action.uuid != "opendeck.multiaction" && slot.action.uuid != "opendeck.toggleaction") {
+		if (!isParentAction(slot.action.uuid)) {
 			$inspectedInstance = slot.context;
 		} else {
 			$inspectedInstance = context;
@@ -90,6 +106,21 @@
 	// Depend on the rotation value only: a settings change such as brightness must not redraw every key (each redraw is sent to the device and makes it flicker).
 	let rotation: number | undefined;
 	$: rotation = $settings?.rotation;
+	// The global title style (Settings > Style) is part of every key image: redraw when it changes, not on other settings.
+	let titleStyle = "";
+	// It is passed to renderImage (not just read), so that Svelte sees it as a dependency of the redraw below.
+	$: titleStyle = $settings
+		? JSON.stringify({
+				hidden: $settings.title_hidden,
+				position: $settings.title_position,
+				font: $settings.title_font,
+				size: $settings.title_size,
+				bold: $settings.title_bold,
+				italic: $settings.title_italic,
+				underline: $settings.title_underline,
+				color: $settings.title_color,
+			})
+		: "";
 
 	let contextMenuEl: HTMLDivElement;
 	async function contextMenu(event: MouseEvent | KeyboardEvent) {
@@ -155,6 +186,35 @@
 
 	let canvas: HTMLCanvasElement;
 	let lock = new CanvasLock();
+
+	// Animated GIF: the frames are decoded once, then `frameIndex` advances on a timer. The redraw below depends on it.
+	let gif: GifFrames | null = null;
+	let frameIndex = 0;
+	let gifTimer: ReturnType<typeof setTimeout> | undefined;
+	let gifSource: string | undefined;
+	$: updateGif(state?.image_override ?? state?.image);
+	async function updateGif(source: string | undefined) {
+		if (source == gifSource) return;
+		gifSource = source;
+		clearTimeout(gifTimer);
+		gif = null;
+		frameIndex = 0;
+		if (!isGif(source)) return;
+		const decoded = await decodeGif(source!);
+		if (gifSource != source || !decoded) return;
+		gif = decoded;
+		scheduleNextFrame();
+	}
+	function scheduleNextFrame() {
+		clearTimeout(gifTimer);
+		if (!gif) return;
+		gifTimer = setTimeout(() => {
+			if (!gif) return;
+			frameIndex = (frameIndex + 1) % gif.frames.length;
+			scheduleNextFrame();
+		}, gif.delays[frameIndex] ?? 100);
+	}
+	onDestroy(() => clearTimeout(gifTimer));
 	export let size = 144;
 	// Canvas resolution defaults to a square `size`, but rectangular controllers (e.g. the Neo's infobar) can override this.
 	export let width: number = size;
@@ -174,7 +234,7 @@
 			const unlock = await lock.lock();
 			try {
 				let fallback = sl.action.states[sl.current_state]?.image ?? sl.action.icon;
-				if (state && canvas) await renderImage(canvas, context, state, fallback, showOk, showAlert, true, active, pressed, rotation);
+				if (state && canvas) await renderImage(canvas, context, state, fallback, showOk, showAlert, true, active, pressed, rotation, titleStyle, gif ? gif.frames[frameIndex % gif.frames.length] : undefined);
 			} finally {
 				unlock();
 			}
@@ -259,6 +319,14 @@
 			<button class="flex flex-row items-center w-full p-2 hover:bg-neutral-600 transition-colors cursor-pointer" on:click|stopPropagation={copy}>
 				<Copy size="18" class="text-neutral-300" />
 				<span class="ml-2">{$t("key.copy")}</span>
+			</button>
+			<button
+				class="flex flex-row items-center w-full p-2 hover:bg-neutral-600 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
+				disabled={!$copiedItem}
+				on:click|stopPropagation={paste}
+			>
+				<Clipboard size="18" class="text-neutral-300" />
+				<span class="ml-2">{$t("key.paste")}</span>
 			</button>
 			<button class="flex flex-row items-center w-full p-2 hover:bg-neutral-600 transition-colors rounded-b-lg cursor-pointer" on:click|stopPropagation={clear}>
 				<Trash size="18" class="text-red-400" />

@@ -9,9 +9,22 @@
 
 	import IconHeader from "./IconHeader.svelte";
 	import SceneShiftSettings from "./SceneShiftSettings.svelte";
+	import PageSettings from "./PageSettings.svelte";
 	import InstanceEditor from "./InstanceEditor.svelte";
 	import { invoke } from "@tauri-apps/api/core";
 	import { listen } from "@tauri-apps/api/event";
+
+	// Which group (OpenStreamDock, Toolbox, Operation Flow...) each action comes from, shown above its settings.
+	let groupOf: { [uuid: string]: string } = {};
+	async function loadGroups() {
+		try {
+			const categories: { [name: string]: { actions: { uuid: string }[] } } = await invoke("get_categories");
+			const map: { [uuid: string]: string } = {};
+			for (const [name, category] of Object.entries(categories)) for (const action of category.actions) map[action.uuid] = name;
+			groupOf = map;
+		} catch {}
+	}
+	loadGroups();
 
 	// Height of the settings pane. The default (auto) is the minimum; dragging the handle above it can only make it taller.
 	const MIN_HEIGHT = 256;
@@ -231,7 +244,7 @@
 <div
 	role="separator"
 	aria-orientation="horizontal"
-	title="Drag to resize (double-click to reset)"
+	title={$t("property_inspector.drag_to_resize_double_click_to")}
 	class="h-1.5 shrink-0 cursor-row-resize bg-neutral-700 hover:bg-blue-500 transition-colors"
 	class:bg-blue-500={resizing}
 	on:pointerdown|preventDefault={startResize}
@@ -246,13 +259,16 @@
 		✕
 	</button>
 	{#if !inspected}
-		<div class="flex items-center justify-center h-48 text-sm text-neutral-300">Select The Key Whose Action You Want To Configure.</div>
+		<div class="flex items-center justify-center h-48 text-sm text-neutral-300">{$t("property_inspector.select_the_key_whose_action_you")}</div>
 	{/if}
 	{#if inspected}
-		<div class="px-4 pt-2 text-sm text-neutral-300 border-b border-neutral-700">{inspected.action.name}</div>
+		<div class="px-4 pt-2 text-sm text-neutral-300 border-b border-neutral-700">{groupOf[inspected.action.uuid] ? `${groupOf[inspected.action.uuid]} : ` : ""}{inspected.action.name}</div>
 		<IconHeader bind:instance={inspected} onOpenEditor={() => (showIconEditor = true)} />
 		{#if inspected.action.uuid == "com.hotspot.streamdock.profile.rotate"}
 			<SceneShiftSettings bind:instance={inspected} device={device.id} />
+		{/if}
+		{#if inspected.action.uuid == "com.hotspot.streamdock.page.goto" || inspected.action.uuid == "com.hotspot.streamdock.page.indicator"}
+			<PageSettings bind:instance={inspected} device={device.id} />
 		{/if}
 		{#if showIconEditor}
 			<InstanceEditor bind:instance={inspected} bind:showEditor={showIconEditor} />

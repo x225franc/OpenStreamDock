@@ -44,17 +44,23 @@ pub async fn start_screen_capture(app: AppHandle) -> Result<(), Error> {
 	};
 	*CAPTURE.lock().unwrap() = Some(data);
 
-	let scale = scale as f64;
-	WebviewWindowBuilder::new(&app, "capture", WebviewUrl::App("capture".into()))
+	// The window is created hidden, then placed and sized in physical pixels once it exists. Giving a logical position and size to the
+	// builder converts them with the scale of the screen the window happens to be created on (the one of the main window), which is not
+	// the screen being captured on a PC with several screens or mixed scaling: the picture then did not line up with the cursor.
+	let _ = scale;
+	let window = WebviewWindowBuilder::new(&app, "capture", WebviewUrl::App("capture".into()))
 		.decorations(false)
 		.resizable(false)
 		.always_on_top(true)
 		.skip_taskbar(true)
 		.shadow(false)
-		.position(x as f64 / scale, y as f64 / scale)
-		.inner_size(width as f64 / scale, height as f64 / scale)
+		.visible(false)
 		.build()
 		.map_err(|e| anyhow::anyhow!(e.to_string()))?;
+	window.set_position(tauri::PhysicalPosition::new(x, y)).map_err(|e| anyhow::anyhow!(e.to_string()))?;
+	window.set_size(tauri::PhysicalSize::new(width, height)).map_err(|e| anyhow::anyhow!(e.to_string()))?;
+	window.show().map_err(|e| anyhow::anyhow!(e.to_string()))?;
+	let _ = window.set_focus();
 	Ok(())
 }
 

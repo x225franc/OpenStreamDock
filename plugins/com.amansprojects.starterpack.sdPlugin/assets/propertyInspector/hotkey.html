@@ -31,48 +31,129 @@
 				return NAMES[vk] ?? "Key " + vk;
 			}
 			function label(h) {
-				if (!h || (h.VKeyCode < 0 && !h.KeyCtrl && !h.KeyShift && !h.KeyOption && !h.KeyCmd)) return "";
+				if (!h || (h.VKeyCode < 0 && !h.KeyCtrl && !h.RKeyCtrl && !h.KeyShift && !h.RKeyShift && !h.KeyOption && !h.RKeyOption && !h.KeyCmd && !h.RKeyCmd)) return "";
 				const parts = [];
-				if (h.KeyCtrl) parts.push("Ctrl");
-				if (h.KeyShift) parts.push("Shift");
-				if (h.KeyOption) parts.push("Alt");
-				if (h.KeyCmd) parts.push("Win");
+				// Stream Dock writes the side of each modifier: L-Alt+3.
+				if (h.KeyCtrl) parts.push("L-Ctrl");
+				if (h.RKeyCtrl) parts.push("R-Ctrl");
+				if (h.KeyShift) parts.push("L-Shift");
+				if (h.RKeyShift) parts.push("R-Shift");
+				if (h.KeyOption) parts.push("L-Alt");
+				if (h.RKeyOption) parts.push("R-Alt");
+				if (h.KeyCmd) parts.push("L-Win");
+				if (h.RKeyCmd) parts.push("R-Win");
 				if (h.VKeyCode >= 0) parts.push(keyName(h.VKeyCode));
 				return parts.join("+");
 			}
 			const empty = () => ({ KeyCmd: false, RKeyCmd: false, KeyCtrl: false, RKeyCtrl: false, KeyOption: false, RKeyOption: false, KeyShift: false, RKeyShift: false, VKeyCode: -1, NativeCode: -1, QTKeyCode: -1, KeyModifiers: 65536 });
 			const MODIFIER_CODES = [16, 17, 18, 91, 92];
+			// Which modifier keys are down right now, to tell the left key from the right one.
+			const down = new Set();
+			document.addEventListener("keydown", (e) => down.add(e.code));
+			document.addEventListener("keyup", (e) => down.delete(e.code));
+			window.addEventListener("blur", () => down.clear());
+			const side = (flag, left, right, h, prefix) => {
+				if (!flag) return;
+				if (down.has(right) && !down.has(left)) h["R" + prefix] = true;
+				else h[prefix] = true;
+			};
+			function capture(e) {
+				const h = empty();
+				side(e.ctrlKey, "ControlLeft", "ControlRight", h, "KeyCtrl");
+				side(e.shiftKey, "ShiftLeft", "ShiftRight", h, "KeyShift");
+				side(e.altKey, "AltLeft", "AltRight", h, "KeyOption");
+				side(e.metaKey, "MetaLeft", "MetaRight", h, "KeyCmd");
+				h.VKeyCode = MODIFIER_CODES.includes(e.keyCode) ? -1 : e.keyCode;
+				return h;
+			}
+			function keyOptions() {
+				const options = ['<option value="-1">(no key)</option>'];
+				const add = (code, name) => options.push(`<option value="${code}">${name}</option>`);
+				for (let c = 65; c <= 90; c++) add(c, String.fromCharCode(c));
+				for (let c = 48; c <= 57; c++) add(c, String.fromCharCode(c));
+				for (let c = 112; c <= 135; c++) add(c, "F" + (c - 111));
+				for (const c of [27, 9, 13, 32, 8, 46, 45, 36, 35, 33, 34, 37, 38, 39, 40, 44, 19, 145, 144, 20, 93, 186, 187, 188, 189, 190, 191, 192, 219, 220, 221, 222]) add(c, keyName(c));
+				return options.join("");
+			}
+			function field(title, i, rows) {
+				const row = document.createElement("div");
+				row.className = "sdpi-item";
+				row.innerHTML = `<div class="sdpi-item-label">${title}</div><input class="sdpi-item-value" style="text-align:center" readonly placeholder="Click here, then press the shortcut" />`;
+				const input = row.querySelector("input");
+				input.value = label(settings.Hotkeys[i]);
+				// Windows keeps some combinations for itself (Win+Shift+S, Win+L...): the page never receives their last key, so the
+				// main key can also be chosen from a list. Press the modifiers in the field, then pick the key.
+				const pick = document.createElement("div");
+				pick.className = "sdpi-item";
+				pick.innerHTML = `<div class="sdpi-item-label">Key</div><select class="sdpi-item-value" style="text-align:center">${keyOptions()}</select>`;
+				const select = pick.querySelector("select");
+				const sync = () => {
+					const code = String(settings.Hotkeys[i]?.VKeyCode ?? -1);
+					select.value = code;
+					if (select.value !== code) select.value = "-1";
+				};
+				sync();
+				input.addEventListener("keydown", (e) => {
+					e.preventDefault();
+					if (e.key == "Backspace" || e.key == "Delete") settings.Hotkeys[i] = empty();
+					else settings.Hotkeys[i] = capture(e);
+					input.value = label(settings.Hotkeys[i]);
+					sync();
+					save();
+				});
+				select.addEventListener("change", () => {
+					const h = settings.Hotkeys[i] && typeof settings.Hotkeys[i] == "object" ? settings.Hotkeys[i] : empty();
+					h.VKeyCode = parseInt(select.value);
+					settings.Hotkeys[i] = h;
+					input.value = label(h);
+					save();
+				});
+				rows.push(row, pick);
+				return [row, pick];
+			}
 			function init() {
-				const titles = controller == "Encoder" ? ["Turn left", "Turn right", "Press"] : ["Hotkey"];
+				const encoder = controller == "Encoder";
 				if (!Array.isArray(settings.Hotkeys)) settings.Hotkeys = [];
 				while (settings.Hotkeys.length < 3) settings.Hotkeys.push(empty());
 				settings.Coalesce = true;
-				const rows = document.getElementById("rows");
-				titles.forEach((title, i) => {
-					const row = document.createElement("div");
-					row.className = "sdpi-item";
-					row.innerHTML = `<div class="sdpi-item-label">${title}</div><input class="sdpi-item-value" readonly placeholder="Click here, then press the shortcut" />`;
-					const input = row.querySelector("input");
-					input.value = label(settings.Hotkeys[i]);
-					input.addEventListener("keydown", (e) => {
-						e.preventDefault();
-						if (e.key == "Backspace" || e.key == "Delete") settings.Hotkeys[i] = empty();
-						else {
-							const h = empty();
-							h.KeyCtrl = e.ctrlKey; h.KeyShift = e.shiftKey; h.KeyOption = e.altKey; h.KeyCmd = e.metaKey;
-							h.VKeyCode = MODIFIER_CODES.includes(e.keyCode) ? -1 : e.keyCode;
-							settings.Hotkeys[i] = h;
-						}
-						input.value = label(settings.Hotkeys[i]);
-						save();
-					});
-					rows.appendChild(row);
-				});
+				if (settings.hotkeyRadioButtonIndex == null) settings.hotkeyRadioButtonIndex = 0;
+				const host = document.getElementById("rows");
+				const titles = encoder ? ["Turn left", "Turn right", "Press"] : ["Hotkey", "Then", "Then"];
+				const groups = titles.map((title, i) => field(title, i, []));
+				groups.forEach((group, i) => group.forEach((node) => host.appendChild(node)));
+				if (encoder) document.getElementById("moreRow").style.display = "none";
+				if (!encoder) {
+					// The arrow shows the key list and the other two shortcuts, sent one after the other after the first.
+					// Hotkey is the main field; the arrow also holds the key list (for Windows-reserved combinations) of that shortcut.
+					const more = [groups[0][1], ...groups.slice(1).flat()];
+					const toggle = document.getElementById("more");
+					toggle.style.display = "block";
+					const used = !!(label(settings.Hotkeys[1]) || label(settings.Hotkeys[2]));
+					const setOpen = (open) => {
+						more.forEach((node) => (node.style.display = open ? "flex" : "none"));
+						toggle.textContent = open ? "\u25B4" : "\u25BE";
+						toggle.dataset.open = open ? "1" : "";
+					};
+					setOpen(used);
+					toggle.onclick = () => setOpen(!toggle.dataset.open);
+					const radios = document.getElementById("modes");
+					radios.style.display = "flex";
+					for (const input of radios.querySelectorAll("input")) {
+						input.checked = parseInt(input.value) == settings.hotkeyRadioButtonIndex;
+						input.onchange = () => {
+							settings.hotkeyRadioButtonIndex = parseInt(input.value);
+							save();
+						};
+					}
+				}
 			}
 		</script>
+		<script src="i18n.js"></script>
 	</head>
 	<body>
 		<div id="rows"></div>
-		<div class="sdpi-item"><div class="sdpi-item-label"></div><div class="sdpi-item-value" style="color:#888;font-size:12px">Click a field and press the shortcut. Backspace or Delete clears it.</div></div>
+		<div class="sdpi-item" id="moreRow"><div class="sdpi-item-label"></div><div class="sdpi-item-value" style="text-align:center"><span id="more" style="display:none;cursor:pointer;font-size:16px;color:#aaa;user-select:none" title="More shortcuts">\u25BE</span></div></div>
+		<div class="sdpi-item" id="modes" style="display:none"><div class="sdpi-item-label"></div><div class="sdpi-item-value" style="display:flex;justify-content:center;gap:36px"><label style="display:flex;align-items:center;gap:6px"><input type="radio" name="mode" value="0" /> Click</label><label style="display:flex;align-items:center;gap:6px"><input type="radio" name="mode" value="1" /> LongPress</label></div></div>
+		<div class="sdpi-item"><div class="sdpi-item-label"></div><div class="sdpi-item-value" style="color:#888;font-size:12px;text-align:center">Click a field and press the shortcut. Backspace or Delete clears it. Combinations Windows keeps for itself (such as Win+Shift+S) cannot be typed: press the modifiers, then choose the key in the list. LongPress sends the shortcut when the key is held for 3 seconds.</div></div>
 	</body>
 </html>

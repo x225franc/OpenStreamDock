@@ -3,44 +3,56 @@
 	<head>
 		<script>
 			let update = () => {};
+			let profilesByDevice = {};
 
 			function connectElgatoStreamDeckSocket(inPort, inPropertyInspectorUUID, inRegisterEvent, inInfo, inActionInfo) {
 				const websocket = new WebSocket("ws://127.0.0.1:" + inPort);
 				inActionInfo = JSON.parse(inActionInfo);
 				websocket.onopen = () => {
-					websocket.send(
-						JSON.stringify({
-							event: inRegisterEvent,
-							uuid: inPropertyInspectorUUID,
-						}),
-					);
+					websocket.send(JSON.stringify({ event: inRegisterEvent, uuid: inPropertyInspectorUUID }));
 				};
 
-				const device = document.getElementById("device");
-				device.value = inActionInfo.payload.settings.device ?? inActionInfo.device;
-				const profile = document.getElementById("profile");
-				profile.value = inActionInfo.payload.settings.profile ?? "Default";
-				const anticlockwise = document.getElementById("anticlockwise");
-				anticlockwise.value = inActionInfo.payload.settings.anticlockwise ?? "Default";
-				const clockwise = document.getElementById("clockwise");
-				clockwise.value = inActionInfo.payload.settings.clockwise ?? "Default";
+				const settings = inActionInfo.payload.settings ?? {};
+				// The device is the one selected at the bottom left of the window: it is not asked here.
+				const device = { value: inActionInfo.device };
+				const choices = {
+					profile: document.getElementById("profile"),
+					anticlockwise: document.getElementById("anticlockwise"),
+					clockwise: document.getElementById("clockwise"),
+				};
+				const wanted = { profile: settings.profile ?? "", anticlockwise: settings.anticlockwise ?? "", clockwise: settings.clockwise ?? "" };
 
 				if (inActionInfo.payload.controller == "Encoder") {
 					document.getElementById("encoder").style.display = "block";
 					document.getElementById("up-label").innerText = "Dial press";
 				}
 
+				const fill = (select, names, current) => {
+					select.innerHTML = "";
+					const none = document.createElement("option");
+					none.value = "";
+					none.textContent = "(do nothing)";
+					select.appendChild(none);
+					const all = names.includes(current) || !current ? names : [...names, current];
+					for (const name of all) {
+						const option = document.createElement("option");
+						option.value = name;
+						option.textContent = names.includes(name) ? name : name + " (missing)";
+						select.appendChild(option);
+					}
+					select.value = current ?? "";
+				};
+				const refresh = () => {
+					for (const key of Object.keys(choices)) fill(choices[key], profilesByDevice[device.value] ?? [], wanted[key]);
+				};
+
 				update = () => {
+					for (const key of Object.keys(choices)) wanted[key] = choices[key].value;
 					websocket.send(
 						JSON.stringify({
 							event: "setSettings",
 							context: inActionInfo.context,
-							payload: {
-								device: device.value ?? inActionInfo.device,
-								profile: profile.value,
-								anticlockwise: anticlockwise.value,
-								clockwise: clockwise.value,
-							},
+							payload: { device: device.value || inActionInfo.device, profile: wanted.profile, anticlockwise: wanted.anticlockwise, clockwise: wanted.clockwise },
 						}),
 					);
 				};
@@ -48,37 +60,28 @@
 				websocket.onmessage = (event) => {
 					const data = JSON.parse(event.data);
 					if (data.event == "sendToPropertyInspector" && data.payload.event == "updateDevices") {
-						const datalist = document.getElementById("devices");
-						datalist.innerHTML = "";
-						for (const device of data.payload.devices) {
-							const option = document.createElement("option");
-							option.value = device;
-							datalist.appendChild(option);
-						}
+						profilesByDevice = data.payload.profiles ?? {};
+						refresh();
 					}
 				};
 			}
 		</script>
 		<link rel="stylesheet" href="sdpi.css" />
+		<script src="i18n.js"></script>
 	</head>
 	<body>
 		<div class="sdpi-item">
-			<div class="sdpi-item-label">Device ID</div>
-			<input id="device" list="devices" type="text" oninput="update()" class="sdpi-item-value" />
-			<datalist id="devices"></datalist>
-		</div>
-		<div class="sdpi-item">
 			<div class="sdpi-item-label" id="up-label">Profile</div>
-			<input id="profile" oninput="update()" class="sdpi-item-value" />
+			<select id="profile" onchange="update()" class="sdpi-item-value"></select>
 		</div>
 		<div id="encoder" style="display: none">
 			<div class="sdpi-item">
 				<div class="sdpi-item-label">Dial rotate anticlockwise</div>
-				<input id="anticlockwise" oninput="update()" class="sdpi-item-value" />
+				<select id="anticlockwise" onchange="update()" class="sdpi-item-value"></select>
 			</div>
 			<div class="sdpi-item">
 				<div class="sdpi-item-label">Dial rotate clockwise</div>
-				<input id="clockwise" oninput="update()" class="sdpi-item-value" />
+				<select id="clockwise" onchange="update()" class="sdpi-item-value"></select>
 			</div>
 		</div>
 	</body>

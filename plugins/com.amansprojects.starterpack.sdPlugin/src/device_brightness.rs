@@ -59,7 +59,8 @@ impl Action for DeviceBrightnessAction {
 			} else {
 				"increase".to_owned()
 			},
-			value: ticks.unsigned_abs() as u8,
+			// One detent moves the brightness by 10%: at 1% a full sweep took a hundred clicks.
+			value: (ticks.unsigned_abs() as u8).saturating_mul(10),
 		})
 		.await
 	}

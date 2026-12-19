@@ -1,10 +1,12 @@
 <script lang="ts">
+	import { t } from "$lib/i18n";
 	import type { DeviceInfo } from "$lib/DeviceInfo";
 	import type { Profile } from "$lib/Profile";
 
 	import { profileManager } from "$lib/singletons";
 	import { writable } from "svelte/store";
 
+	import { ask } from "$lib/dialog";
 	import { invoke } from "@tauri-apps/api/core";
 
 	export let device: DeviceInfo;
@@ -40,10 +42,21 @@
 	}
 
 	async function deletePage() {
-		const manager = $profileManager;
-		if (!menu || !manager || pages.length < 2) return (menu = null);
+		if (!menu) return;
 		const removed = menu.page;
 		menu = null;
+		await confirmAndRemove(removed);
+	}
+
+	async function confirmAndRemove(removed: { id: string; number: number } | undefined) {
+		if (!removed || pages.length < 2) return;
+		if (!(await ask($t("page_selector.delete_page_question", { number: removed.number }), { title: $t("page_selector.delete_page"), kind: "warning", okLabel: $t("dialog.yes"), cancelLabel: $t("dialog.no") }))) return;
+		await removePage(removed);
+	}
+
+	async function removePage(removed: { id: string; number: number }) {
+		const manager = $profileManager;
+		if (!manager) return;
 		const index = pages.findIndex((p) => p.id == removed.id);
 		const remaining = pages.filter((p) => p.id != removed.id);
 		if (profile.id == removed.id) await manager.setProfile(remaining[Math.max(0, index - 1)].id);
@@ -76,7 +89,7 @@
 	async function addPage() {
 		const manager = $profileManager;
 		if (!manager) return;
-		let next = Math.max(...pages.map((p) => p.number)) + 1;
+		let next = pages.length ? Math.max(...pages.map((p) => p.number)) + 1 : 2;
 		if (!PAGE.test(profile.id)) {
 			// Turn a single-page profile into "Name/Page 1" before adding the second page.
 			await invoke("rename_profile", { device: device.id, oldId: profile.id, newId: `${profile.id}/Page 1`, retain: false });
@@ -87,7 +100,7 @@
 	}
 </script>
 
-<div class="flex flex-row items-center justify-center space-x-2 py-3" role="tablist" aria-label="Pages">
+<div class="flex flex-row items-center justify-center space-x-2 py-3" role="tablist" aria-label={$t("page_selector.pages")}>
 	{#each pages as page, i}
 		<button
 			role="tab"
@@ -103,8 +116,17 @@
 			{i + 1}
 		</button>
 	{/each}
-	<button class="flex items-center justify-center w-8 h-8 p-0 rounded-md border border-neutral-400 text-neutral-300 hover:bg-neutral-700 transition-colors" on:click={addPage} aria-label="Add page">
+	<button class="flex items-center justify-center w-8 h-8 p-0 rounded-md border border-neutral-400 text-neutral-300 hover:bg-neutral-700 transition-colors" on:click={addPage} aria-label={$t("page_selector.add_page")} title={$t("profile_manager.add_a_page")}>
 		<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M7 1.5v11M1.5 7h11" /></svg>
+	</button>
+	<button
+		class="flex items-center justify-center w-8 h-8 p-0 rounded-md border border-neutral-400 text-neutral-300 hover:bg-neutral-700 transition-colors disabled:opacity-40 disabled:hover:bg-transparent"
+		disabled={pages.length < 2}
+		on:click={() => confirmAndRemove(pages.find((p) => p.id == profile.id) ?? pages[pages.length - 1])}
+		aria-label={$t("page_selector.delete_page")}
+		title={$t("page_selector.delete_this_page")}
+	>
+		<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M1.5 7h11" /></svg>
 	</button>
 </div>
 
@@ -112,9 +134,9 @@
 
 {#if menu}
 	<div class="fixed z-50 w-36 py-1 text-sm text-neutral-100 bg-neutral-700 border border-neutral-600 shadow-lg" style="left:{menu.x}px;top:{menu.y - 96}px" role="menu" tabindex="-1" on:click|stopPropagation on:keydown={() => {}}>
-		<button class="block w-full px-4 py-1.5 text-left hover:bg-blue-600" on:click={copyPage}>Page copy</button>
-		<button class="block w-full px-4 py-1.5 text-left hover:bg-blue-600 disabled:text-neutral-500 disabled:hover:bg-transparent" disabled={!$copiedPage || $copiedPage == menu.page.id} on:click={pastePage}>Page paste</button>
+		<button class="block w-full px-4 py-1.5 text-left hover:bg-blue-600" on:click={copyPage}>{$t("page_selector.page_copy")}</button>
+		<button class="block w-full px-4 py-1.5 text-left hover:bg-blue-600 disabled:text-neutral-500 disabled:hover:bg-transparent" disabled={!$copiedPage || $copiedPage == menu.page.id} on:click={pastePage}>{$t("page_selector.page_paste")}</button>
 		<div class="my-1 border-t border-neutral-500"></div>
-		<button class="block w-full px-4 py-1.5 text-left hover:bg-blue-600 disabled:text-neutral-500 disabled:hover:bg-transparent" disabled={pages.length < 2} on:click={deletePage}>Page deletion</button>
+		<button class="block w-full px-4 py-1.5 text-left hover:bg-blue-600 disabled:text-neutral-500 disabled:hover:bg-transparent" disabled={pages.length < 2} on:click={deletePage}>{$t("page_selector.page_deletion")}</button>
 	</div>
 {/if}

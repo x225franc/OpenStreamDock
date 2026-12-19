@@ -1133,6 +1133,7 @@ dependencies = [
  "serde_json",
  "simplelog",
  "tokio",
+ "windows 0.62.2",
 ]
 
 [[package]]

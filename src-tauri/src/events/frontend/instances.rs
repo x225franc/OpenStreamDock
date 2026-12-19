@@ -60,7 +60,7 @@ pub async fn create_instance(app: AppHandle, mut action: Action, context: Contex
 			states: action.states.clone(),
 			current_state: 0,
 			settings: serde_json::Value::Object(serde_json::Map::new()),
-			children: if matches!(action.uuid.as_str(), "opendeck.multiaction" | "opendeck.toggleaction") {
+			children: if matches!(action.uuid.as_str(), "opendeck.multiaction" | "opendeck.toggleaction") || crate::pages::is_knob_parent(&action.uuid) {
 				Some(vec![])
 			} else {
 				None
@@ -256,6 +256,26 @@ pub async fn set_state(context: ActionContext, index: u16, state: ActionState) -
 	save_profile_now(&context.device, &mut locks).await?;
 	crate::events::outbound::states::title_parameters_did_change(&clone, index).await?;
 	Ok(())
+}
+
+/// Stores one of the Multi Action's cycle options (`cycle`, `cycleNumber`, `cycleDelay`) and returns the settings.
+#[command]
+pub async fn set_parent_setting(parent_context: ActionContext, key: String, value: serde_json::Value) -> Result<serde_json::Value, Error> {
+	if !matches!(key.as_str(), "cycle" | "cycleNumber" | "cycleDelay") {
+		return Ok(serde_json::Value::Null);
+	}
+	let mut locks = acquire_locks_mut().await;
+	let Some(parent) = get_instance_mut(&parent_context, &mut locks).await? else {
+		return Ok(serde_json::Value::Null);
+	};
+	if !parent.settings.is_object() {
+		parent.settings = serde_json::Value::Object(serde_json::Map::new());
+	}
+	parent.settings.as_object_mut().unwrap().insert(key, value);
+	let parent_settings = parent.settings.clone();
+
+	save_profile_now(&parent_context.device, &mut locks).await?;
+	Ok(parent_settings)
 }
 
 #[command]

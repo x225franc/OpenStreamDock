@@ -24,7 +24,23 @@ pub async fn get_selected_profile(device: String) -> Result<crate::shared::Profi
 		return Err(Error::new(format!("device {device} not found")));
 	}
 
-	let selected_profile = locks.device_stores.get_selected_profile(&device)?;
+	let mut selected_profile = locks.device_stores.get_selected_profile(&device)?;
+	// A selection can outlive its profile (renamed, turned into pages, deleted by hand): go to the closest profile that still exists
+	// instead of silently creating an empty profile with the old name next to the real ones.
+	if let Ok(existing) = get_device_profiles(&device)
+		&& !existing.is_empty()
+		&& !existing.contains(&selected_profile)
+	{
+		let fallback = existing
+			.iter()
+			.find(|id| **id == format!("{selected_profile}/Page 1"))
+			.or_else(|| existing.iter().find(|id| id.starts_with(&format!("{selected_profile}/"))))
+			.unwrap_or(&existing[0])
+			.clone();
+		log::warn!("Profile {selected_profile} of {device} no longer exists, using {fallback}");
+		locks.device_stores.set_selected_profile(&device, fallback.clone())?;
+		selected_profile = fallback;
+	}
 	let profile = locks.profile_stores.get_profile_store(&DEVICES.get(&device).unwrap(), &selected_profile)?;
 
 	Ok(profile.value.clone())
@@ -36,6 +52,13 @@ pub async fn set_selected_profile(device: String, id: String) -> Result<(), Erro
 	let mut locks = acquire_locks_mut().await;
 	if !DEVICES.contains_key(&device) {
 		return Err(Error::new(format!("device {device} not found")));
+	}
+
+	// A new name may not collide with an existing profile or folder of pages.
+	if let Ok(existing) = get_device_profiles(&device)
+		&& crate::store::profiles::name_conflicts(&existing, None, &id)
+	{
+		return Err(Error::new(format!("\"{id}\" clashes with an existing profile or its pages")));
 	}
 
 	// If a profile save is pending for this device, save it immediately to prevent losing profile data
@@ -116,7 +139,18 @@ pub async fn rename_profile(device: String, old_id: String, new_id: String, reta
 		return Err(Error::new(format!("device {device} not found")));
 	}
 
+	if let Ok(existing) = get_device_profiles(&device)
+		&& crate::store::profiles::name_conflicts(&existing, Some(&old_id), &new_id)
+	{
+		return Err(Error::new(format!("\"{new_id}\" clashes with an existing profile or its pages")));
+	}
+
+	// Renaming the profile the device is showing must move the device's selection along, or it would point at a name that no longer exists.
+	let was_selected = !retain && locks.device_stores.get_selected_profile(&device).ok().as_deref() == Some(old_id.as_str());
 	locks.profile_stores.rename_profile(&DEVICES.get(&device).unwrap(), &old_id, &new_id, retain).await?;
+	if was_selected {
+		locks.device_stores.set_selected_profile(&device, new_id.clone())?;
+	}
 
 	Ok(())
 }

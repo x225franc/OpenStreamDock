@@ -5,7 +5,9 @@ mod application_watcher;
 mod device_sleep;
 mod elgato;
 mod mirabox;
+mod open_apps;
 mod pages;
+mod scenes;
 mod encoder_layouts;
 mod events;
 mod plugins;
@@ -88,6 +90,7 @@ async fn main() {
 			frontend::instances::remove_instance,
 			frontend::instances::set_state,
 			frontend::instances::set_child_delay,
+			frontend::instances::set_parent_setting,
 			frontend::instances::update_image,
 			frontend::instances::trigger_virtual_press,
 			frontend::profiles::get_profiles,
@@ -108,6 +111,12 @@ async fn main() {
 			frontend::settings::set_settings,
 			frontend::settings::open_config_directory,
 			frontend::settings::reset_devices,
+			frontend::settings::factory_reset,
+			shared::take_pending_dialogs,
+			frontend::get_open_applications,
+			scenes::export_scene,
+			scenes::import_scene,
+			scenes::set_profile_order,
 			frontend::settings::set_boot_logo,
 			frontend::settings::key_image_test,
 			frontend::capture::start_screen_capture,
@@ -171,31 +180,22 @@ async fn main() {
 						log::error!("Failed to save settings: {error}");
 					}
 					if old_version == "0.0.0" {
-						app.dialog()
-							.message(format!(
-								r#"Thanks for installing {PRODUCT_NAME}!
-If you have any issues, please reach out on any of the support channels listed on GitHub (and make sure to star the project while you're there!).
-
-Enjoy!"#,
-							))
-							.title(format!("{PRODUCT_NAME} has successfully been installed"))
-							.kind(MessageDialogKind::Info)
-							.show(|_| ());
+						shared::show_dialog(
+							app.handle(),
+							format!("{PRODUCT_NAME} has successfully been installed"),
+							format!(
+								"Thanks for installing {PRODUCT_NAME}!\nIf you have any issues, please reach out on any of the support channels listed on GitHub (and make sure to star the project while you're there!).\n\nEnjoy!"
+							),
+							"info",
+						);
 						settings.value.statistics = false;
 					} else {
-						app.dialog()
-							.message(format!(
-								r#"{PRODUCT_NAME} has been updated to v{}!
-Every update brings features, bug fixes, and other improvements, which I spend my time implementing for free.
-
-If you spent $125 on your hardware, please consider spending $10 on the software that makes it work.
-You can donate to support development with just a few clicks on GitHub Sponsors, Ko-fi or Liberapay.
-If you have already donated, thank you so much for your support!"#,
-								built_info::PKG_VERSION
-							))
-							.title(format!("{PRODUCT_NAME} has successfully been updated"))
-							.kind(MessageDialogKind::Info)
-							.show(|_| ());
+						shared::show_dialog(
+							app.handle(),
+							format!("{PRODUCT_NAME} has successfully been updated"),
+							format!("{PRODUCT_NAME} has been updated to v{}!", built_info::PKG_VERSION),
+							"info",
+						);
 					}
 				}
 				_ => {}
@@ -203,8 +203,12 @@ If you have already donated, thank you so much for your support!"#,
 
 			tokio::spawn(async {
 				loop {
-					elgato::initialise_devices().await;
-					mirabox::initialise_devices().await;
+					// Looking for devices lists every HID interface of the PC (the Elgato scan opens each of them to read its name), which is
+					// pointless, and a suspect for the N3E's reads being cut, while the N3E is connected and in use.
+					if !mirabox::any_connected().await {
+						elgato::initialise_devices().await;
+						mirabox::initialise_devices().await;
+					}
 					tokio::time::sleep(std::time::Duration::from_secs(10)).await;
 				}
 			});
@@ -282,14 +286,16 @@ If you have already donated, thank you so much for your support!"#,
 				};
 				if semver::Version::parse(built_info::PKG_VERSION)?.cmp(&semver::Version::parse(tag_name.get(1..).unwrap_or_default())?) == Ordering::Less {
 					let app = APP_HANDLE.get().unwrap();
-					app.dialog()
-						.message(format!(
+					shared::show_dialog(
+						app,
+						format!("{PRODUCT_NAME} update available"),
+						format!(
 							"A new version of {PRODUCT_NAME}, {}, is available.\nUpdate description:\n\n{}",
 							tag_name,
 							res.get("body").and_then(|v| v.as_str()).unwrap_or("No description").trim()
-						))
-						.title(format!("{PRODUCT_NAME} update available"))
-						.show(|_| ());
+						),
+						"info",
+					);
 				}
 
 				Ok(())
@@ -403,7 +409,9 @@ If you have already donated, thank you so much for your support!"#,
 	app.run(|_app, event| {
 		if let tauri::RunEvent::Exit = event {
 			futures::executor::block_on(tokio::task::unconstrained(async {
-				let device_ids = shared::DEVICES.iter().filter(|entry| !entry.id.starts_with("sd-")).map(|entry| entry.id.clone()).collect::<Vec<_>>();
+				// Mirabox devices get Stream Dock's disconnect command, so they fall back to their own boot wallpaper; blanking them would leave a black screen.
+				mirabox::disconnect_all().await;
+				let device_ids = shared::DEVICES.iter().filter(|entry| !entry.id.starts_with("sd-") && !mirabox::owns(&entry.id)).map(|entry| entry.id.clone()).collect::<Vec<_>>();
 				for id in device_ids {
 					let _ = events::outbound::devices::clear_screen(id).await;
 				}
