@@ -103,6 +103,9 @@ pub fn convert_icon(path: String) -> String {
 		path + "@2x.png"
 	} else if Path::new(&(path.clone() + ".png")).exists() {
 		path + ".png"
+	} else if let Some(extension) = [".jpg", ".jpeg", ".gif"].into_iter().find(|extension| Path::new(&(path.clone() + extension)).exists()) {
+		// Stream Dock plugins also ship JPEG and GIF key images.
+		path + extension
 	} else {
 		path
 	}

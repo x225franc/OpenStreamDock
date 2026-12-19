@@ -94,6 +94,9 @@ pub async fn register_plugin(event: RegisterEvent, stream: WebSocketStream<TcpSt
 			// getSettings, so receiving the settings twice is harmless.
 			if let Ok(context) = <crate::shared::ActionContext as std::str::FromStr>::from_str(&uuid) {
 				tokio::spawn(async move {
+					// Inspectors built on Stream Dock's template translate their page shortly after loading, and replace any
+					// text they do not know with "undefined": device names filled in before that are lost. Wait for it.
+					tokio::time::sleep(std::time::Duration::from_millis(500)).await;
 					let locks = crate::store::profiles::acquire_locks().await;
 					if let Ok(Some(instance)) = crate::store::profiles::get_instance(&context, &locks).await {
 						let _ = outbound::settings::did_receive_settings(instance, true).await;

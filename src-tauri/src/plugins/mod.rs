@@ -237,7 +237,15 @@ pub async fn initialise_plugin(path: path::PathBuf, spawner_tx: mpsc::Sender<Spa
 		// Check for Node.js installation and version in one go.
 		let command = if is_flatpak() { "flatpak-spawn" } else { "node" };
 		let extra_args = if is_flatpak() { vec!["--host", "node"] } else { vec![] };
-		let version_output = Command::new(command).args(&extra_args).arg("--version").output();
+		let mut version_command = Command::new(command);
+		version_command.args(&extra_args).arg("--version");
+		#[cfg(target_os = "windows")]
+		{
+			// A release build has no console, so without this flag each check flashes a console window.
+			use std::os::windows::process::CommandExt;
+			version_command.creation_flags(0x08000000);
+		}
+		let version_output = version_command.output();
 		if version_output.is_err() || String::from_utf8(version_output.unwrap().stdout).unwrap().trim() < "v20.0.0" {
 			return Err(anyhow!("Node.js version 20.0.0 or higher is required"));
 		}
@@ -552,16 +560,20 @@ async fn accept_connection(stream: TcpStream) {
 		}
 	};
 
-	let Ok(Some(Ok(register_event))) = tokio::time::timeout(TIMEOUT, socket.next()).await else {
-		return;
-	};
-	let Ok(text) = register_event.clone().into_text() else {
-		return;
-	};
-	match serde_json::from_str(&text) {
-		Ok(event) => crate::events::register_plugin(event, socket).await,
-		Err(_) => {
-			let _ = crate::events::inbound::process_incoming_message(Ok(register_event), "", false).await;
+	// Some Stream Dock plugins (Switch audio devices) send a log message before they register, so keep reading
+	// until the registration arrives. Clients that only send a single event and leave end the loop by closing.
+	for _ in 0..16 {
+		let Ok(Some(Ok(message))) = tokio::time::timeout(TIMEOUT, socket.next()).await else {
+			return;
+		};
+		let Ok(text) = message.clone().into_text() else {
+			return;
+		};
+		match serde_json::from_str(&text) {
+			Ok(event) => return crate::events::register_plugin(event, socket).await,
+			Err(_) => {
+				let _ = crate::events::inbound::process_incoming_message(Ok(message), "", false).await;
+			}
 		}
 	}
 }
