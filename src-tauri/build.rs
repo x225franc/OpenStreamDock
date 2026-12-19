@@ -7,6 +7,14 @@ fn main() {
 		for entry in fs::read_dir("../plugins")?.flatten() {
 			let out_dir = std::path::Path::new("target").join("plugins").join(entry.file_name());
 			fs::create_dir_all(&out_dir)?;
+			// Without deno (the usual case on Windows), a plugin that was already built into target/plugins (cargo install --root ...) is reused.
+			if std::process::Command::new("deno").arg("--version").output().is_err() {
+				if out_dir.join("manifest.json").exists() {
+					println!("cargo:warning=deno not found: using the plugin already built in {}", out_dir.display());
+					continue;
+				}
+				return Err(std::io::Error::new(std::io::ErrorKind::NotFound, "deno is required to build the builtin plugins"));
+			}
 			let status = std::process::Command::new("deno")
 				.args([
 					"run",
