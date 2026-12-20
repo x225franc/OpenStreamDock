@@ -8,6 +8,8 @@ pub fn init_power_events() {
 		return;
 	}
 
+	tauri::async_runtime::spawn(crate::mirabox::watch_for_resume());
+
 	std::thread::spawn(move || {
 		while let Ok(event) = receiver.recv() {
 			match event {
@@ -26,6 +28,7 @@ pub fn init_power_events() {
 					});
 				}
 				PowerState::Resume => {
+					tauri::async_runtime::spawn(crate::mirabox::resume());
 					tauri::async_runtime::spawn(async {
 						crate::elgato::wake_deeply_sleeping_devices().await;
 					});

@@ -257,6 +257,39 @@ pub async fn reset_devices() {
 	}
 }
 
+/// Bumped after the computer resumes: every device is then opened again and redrawn.
+static RESUMED: LazyLock<tokio::sync::watch::Sender<u32>> = LazyLock::new(|| tokio::sync::watch::channel(0).0);
+static LAST_RESUME: LazyLock<std::sync::Mutex<Option<Instant>>> = LazyLock::new(|| std::sync::Mutex::new(None));
+
+/// After a suspend or a hibernation the panel has restarted on its boot wallpaper while our handle and our record of what each key
+/// shows still describe the old state, so identical images are never sent again. Open the device anew and redraw everything.
+pub async fn resume() {
+	{
+		let mut last = LAST_RESUME.lock().unwrap();
+		// The power event and the clock check both report the same resume.
+		if last.is_some_and(|at| at.elapsed() < Duration::from_secs(20)) {
+			return;
+		}
+		*last = Some(Instant::now());
+	}
+	log::info!("Mirabox: the computer resumed, reopening the devices");
+	// The USB device needs a few seconds to start; drawing earlier gets painted over by its boot wallpaper.
+	tokio::time::sleep(Duration::from_secs(4)).await;
+	RESUMED.send_modify(|count| *count = count.wrapping_add(1));
+}
+
+/// Windows does not always deliver the resume event (hibernation): a wall clock that jumps ahead means the computer was stopped.
+pub async fn watch_for_resume() {
+	let step = Duration::from_secs(3);
+	loop {
+		let before = std::time::SystemTime::now();
+		tokio::time::sleep(step).await;
+		if before.elapsed().is_ok_and(|elapsed| elapsed > step + Duration::from_secs(20)) {
+			resume().await;
+		}
+	}
+}
+
 /// Opens the device again (up to six tries, one second apart), or None when it is really gone.
 async fn reopen(serial: &str) -> Option<std::sync::Arc<Device>> {
 	for attempt in 1..=6 {
@@ -367,7 +400,18 @@ async fn run(device: std::sync::Arc<Device>, device_id: String) {
 				}
 			})
 		};
-		while let Some(received) = rx.recv().await {
+		let mut resumed = RESUMED.subscribe();
+		loop {
+			let received = tokio::select! {
+				received = rx.recv() => match received {
+					Some(received) => received,
+					None => break,
+				},
+				_ = resumed.changed() => {
+					lost = true;
+					break;
+				}
+			};
 			let updates = match received {
 				Ok(updates) => updates,
 				Err(error) => {
@@ -400,12 +444,15 @@ async fn run(device: std::sync::Arc<Device>, device_id: String) {
 		}
 		let Some(reopened) = reopen(serial).await else { break };
 		log::info!("Mirabox {device_id}: reopened");
+		// Remove whatever the firmware painted while starting.
+		let _ = reopened.clear_all_button_images().await;
+		let _ = reopened.flush().await;
 		device = reopened;
 		DEVICES.write().await.insert(device_id.clone(), device.clone());
 		SHOWN.write().await.retain(|(id, _), _| id != &device_id);
 		BRIGHTNESS.write().await.remove(&device_id);
 		let brightness = crate::store::get_settings().value.brightness;
-		set_brightness(&device_id, if brightness == 0 { 100 } else { brightness }).await;
+		set_brightness(&device_id, if crate::device_sleep::is_device_sleeping(&device_id) { 0 } else if brightness == 0 { 100 } else { brightness }).await;
 		if let Some(app) = crate::APP_HANDLE.get() {
 			let _ = crate::events::frontend::profiles::rerender_images(app).await;
 		}
