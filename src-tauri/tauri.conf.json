@@ -57,7 +57,8 @@
 				"minWidth": 800,
 				"minHeight": 600,
 				"center": true,
-				"dragDropEnabled": false
+				"dragDropEnabled": false,
+				"additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,IntensiveWakeUpThrottling,CalculateNativeWinOcclusion --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows"
 			}
 		],
 		"security": {

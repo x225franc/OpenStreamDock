@@ -54,6 +54,7 @@ pub async fn start_screen_capture(app: AppHandle) -> Result<(), Error> {
 		.always_on_top(true)
 		.skip_taskbar(true)
 		.shadow(false)
+		.additional_browser_args(crate::shared::WEBVIEW_ARGS)
 		.visible(false)
 		.build()
 		.map_err(|e| anyhow::anyhow!(e.to_string()))?;

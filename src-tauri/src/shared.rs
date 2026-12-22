@@ -96,6 +96,12 @@ pub fn restart(app: &tauri::AppHandle) -> ! {
 }
 
 /// Convert an icon specified in a plugin manifest to its full path.
+/// WebView2 arguments of every window (they must be identical for all windows, as they share one browser process; the main window
+/// has the same string in tauri.conf.json). Keys, plugin pages and the clock of the Time plugin are drawn by web pages that live in
+/// hidden windows: without these flags the browser throttles their timers after about five minutes and then freezes them, so the
+/// keys stopped updating until the application was restarted.
+pub const WEBVIEW_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,IntensiveWakeUpThrottling,CalculateNativeWinOcclusion --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows";
+
 pub fn convert_icon(path: String) -> String {
 	if Path::new(&(path.clone() + ".svg")).exists() {
 		path + ".svg"
@@ -648,3 +654,13 @@ pub static CATEGORIES: LazyLock<RwLock<HashMap<String, Category>>> = LazyLock::n
 	);
 	RwLock::new(hashmap)
 });
+
+#[cfg(test)]
+mod webview_args_tests {
+	#[test]
+	fn main_window_uses_the_same_webview_args() {
+		let config: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+		let args = config["app"]["windows"][0]["additionalBrowserArgs"].as_str().unwrap();
+		assert_eq!(args, super::WEBVIEW_ARGS);
+	}
+}
