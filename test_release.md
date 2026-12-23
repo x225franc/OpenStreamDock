@@ -372,3 +372,7 @@ Je coche au fur et à mesure que tu me confirmes un résultat. Ce que j'ai pu v�
 - [ ] Les événements propres à Stream Dock (Touch Bar, `getUserInfo`, etc.) ne produisent plus d'avertissement dans le journal
 - [ ] Un GIF déposé sur une touche s'anime sur la grille ET sur le boîtier (la touche de test « UDP » à la position 4 de Basic / Page 3 affiche un cercle qui change de couleur toutes les 0,3 s)
 - [ ] Un GIF choisi avec « Select local file » dans l'en-tête d'icône reste animé
+
+## Touches figées (horloge bloquée) après un long moment
+- [ ] Laisser l'application réduite plus d'une heure : la touche Time affiche toujours l'heure exacte, sans redémarrage
+- [ ] Après une mise en veille ou une hibernation : les touches se redessinent et l'horloge repart

@@ -657,10 +657,40 @@ pub static CATEGORIES: LazyLock<RwLock<HashMap<String, Category>>> = LazyLock::n
 
 #[cfg(test)]
 mod webview_args_tests {
+	/// JSON merge patch (RFC 7396), which is how Tauri layers `tauri.<platform>.conf.json` over `tauri.conf.json`: objects are merged key
+	/// by key but arrays are replaced whole, so a platform file that lists the windows drops every option set in the base file.
+	fn merge(base: &mut serde_json::Value, patch: serde_json::Value) {
+		match (base, patch) {
+			(serde_json::Value::Object(base), serde_json::Value::Object(patch)) => {
+				for (key, value) in patch {
+					if value.is_null() {
+						base.remove(&key);
+					} else {
+						merge(base.entry(key).or_insert(serde_json::Value::Null), value);
+					}
+				}
+			}
+			(base, patch) => *base = patch,
+		}
+	}
+
+	fn effective_main_window(platform_config: Option<&str>) -> serde_json::Value {
+		let mut config: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+		if let Some(platform_config) = platform_config {
+			merge(&mut config, serde_json::from_str(platform_config).unwrap());
+		}
+		config["app"]["windows"][0].clone()
+	}
+
 	#[test]
-	fn main_window_uses_the_same_webview_args() {
-		let config: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
-		let args = config["app"]["windows"][0]["additionalBrowserArgs"].as_str().unwrap();
-		assert_eq!(args, super::WEBVIEW_ARGS);
+	fn main_window_uses_the_same_webview_args_on_windows() {
+		let window = effective_main_window(Some(include_str!("../tauri.windows.conf.json")));
+		assert_eq!(window["additionalBrowserArgs"].as_str(), Some(super::WEBVIEW_ARGS), "the Windows main window must carry the WebView2 args");
+	}
+
+	#[test]
+	fn main_window_uses_the_same_webview_args_elsewhere() {
+		let window = effective_main_window(None);
+		assert_eq!(window["additionalBrowserArgs"].as_str(), Some(super::WEBVIEW_ARGS));
 	}
 }
