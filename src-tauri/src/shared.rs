@@ -100,7 +100,7 @@ pub fn restart(app: &tauri::AppHandle) -> ! {
 /// has the same string in tauri.conf.json). Keys, plugin pages and the clock of the Time plugin are drawn by web pages that live in
 /// hidden windows: without these flags the browser throttles their timers after about five minutes and then freezes them, so the
 /// keys stopped updating until the application was restarted.
-pub const WEBVIEW_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,IntensiveWakeUpThrottling,CalculateNativeWinOcclusion --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows";
+pub const WEBVIEW_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows";
 
 pub fn convert_icon(path: String) -> String {
 	if Path::new(&(path.clone() + ".svg")).exists() {
