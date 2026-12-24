@@ -528,7 +528,7 @@ pub static CATEGORIES: LazyLock<RwLock<HashMap<String, Category>>> = LazyLock::n
 				.unwrap(),
 				serde_json::from_value(serde_json::json!(
 					{
-						"name": "Multi Action Toggle",
+						"name": "Action Toggle",
 						"icon": "opendeck/toggle-action.png",
 						"plugin": "opendeck",
 						"uuid": "opendeck.toggleaction",
@@ -541,7 +541,7 @@ pub static CATEGORIES: LazyLock<RwLock<HashMap<String, Category>>> = LazyLock::n
 				.unwrap(),
 				serde_json::from_value(serde_json::json!(
 					{
-						"name": "Multi Action LunBo",
+						"name": "Carousel process",
 						"icon": "opendeck/toggle-action.png",
 						"plugin": "opendeck",
 						"uuid": "com.hotspot.streamdock.multiactions.LunBo",
@@ -554,7 +554,7 @@ pub static CATEGORIES: LazyLock<RwLock<HashMap<String, Category>>> = LazyLock::n
 				.unwrap(),
 				serde_json::from_value(serde_json::json!(
 					{
-						"name": "Multi Action Random",
+						"name": "Random Play",
 						"icon": "opendeck/toggle-action.png",
 						"plugin": "opendeck",
 						"uuid": "com.hotspot.streamdock.multiactions.random",

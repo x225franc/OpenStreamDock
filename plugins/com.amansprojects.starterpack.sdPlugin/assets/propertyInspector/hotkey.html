@@ -136,12 +136,23 @@
 					};
 					setOpen(used);
 					toggle.onclick = () => setOpen(!toggle.dataset.open);
+					// Stream Dock's `executionTimes`: how many times a Click sends the shortcut.
+					const timesRow = document.getElementById("timesRow");
+					const times = document.getElementById("times");
+					times.value = settings.executionTimes ?? 1;
+					times.oninput = () => {
+						settings.executionTimes = Math.max(1, Math.min(99, parseInt(times.value) || 1));
+						save();
+					};
+					const showTimes = () => (timesRow.style.display = Number(settings.hotkeyRadioButtonIndex) == 0 ? "flex" : "none");
+					showTimes();
 					const radios = document.getElementById("modes");
 					radios.style.display = "flex";
 					for (const input of radios.querySelectorAll("input")) {
 						input.checked = parseInt(input.value) == settings.hotkeyRadioButtonIndex;
 						input.onchange = () => {
 							settings.hotkeyRadioButtonIndex = parseInt(input.value);
+							showTimes();
 							save();
 						};
 					}
@@ -153,6 +164,7 @@
 	<body>
 		<div id="rows"></div>
 		<div class="sdpi-item" id="moreRow"><div class="sdpi-item-label"></div><div class="sdpi-item-value" style="text-align:center"><span id="more" style="display:none;cursor:pointer;font-size:16px;color:#aaa;user-select:none" title="More shortcuts">\u25BE</span></div></div>
+		<div class="sdpi-item" id="timesRow" style="display:none"><div class="sdpi-item-label">Executions</div><input id="times" type="number" min="1" max="99" class="sdpi-item-value" /></div>
 		<div class="sdpi-item" id="modes" style="display:none"><div class="sdpi-item-label"></div><div class="sdpi-item-value" style="display:flex;justify-content:center;gap:36px"><label style="display:flex;align-items:center;gap:6px"><input type="radio" name="mode" value="0" /> Click</label><label style="display:flex;align-items:center;gap:6px"><input type="radio" name="mode" value="1" /> LongPress</label></div></div>
 		<div class="sdpi-item"><div class="sdpi-item-label"></div><div class="sdpi-item-value" style="color:#888;font-size:12px;text-align:center">Click a field and press the shortcut. Backspace or Delete clears it. Combinations Windows keeps for itself (such as Win+Shift+S) cannot be typed: press the modifiers, then choose the key in the list. LongPress sends the shortcut when the key is held for 3 seconds.</div></div>
 	</body>

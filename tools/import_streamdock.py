@@ -127,10 +127,12 @@ BUILTIN = {
     "com.hotspot.streamdock.page.next": ("Next Page", "nextPage", ["Keypad"]),
     "com.hotspot.streamdock.page.change": ("Change Page", "changePage", ["Encoder"]),
     "com.hotspot.streamdock.profile.rotate": ("Scene Shift", "switchProfile", ["Keypad", "Encoder"]),
-    # Operation Flow: Stream Dock's routine/toggle run every child; LunBo runs one child per press (OpenDeck's toggle action).
+    # Operation Flow: routine runs every child; "Action Toggle" runs the next child per press (OpenDeck's toggle action); LunBo
+    # ("Carousel process") turns through its children by itself; "Random Play" runs one at random.
     "com.hotspot.streamdock.multiactions.routine": ("Multi Action", "multi-action", ["Keypad"], "opendeck.multiaction"),
-    "com.hotspot.streamdock.multiactions.toggle": ("Multi Action", "multi-action", ["Keypad"], "opendeck.multiaction"),
-    "com.hotspot.streamdock.multiactions.LunBo": ("Multi Action LunBo", "toggle-action", ["Keypad"], "opendeck.toggleaction"),
+    "com.hotspot.streamdock.multiactions.toggle": ("Action Toggle", "toggle-action", ["Keypad"], "opendeck.toggleaction"),
+    "com.hotspot.streamdock.multiactions.LunBo": ("Carousel process", "toggle-action", ["Keypad"], "com.hotspot.streamdock.multiactions.LunBo"),
+    "com.hotspot.streamdock.multiactions.random": ("Random Play", "toggle-action", ["Keypad"], "com.hotspot.streamdock.multiactions.random"),
 }
 
 def convert_action(a, controller, pm_actions):
@@ -267,7 +269,7 @@ def main():
                                 skipped["multi action child: " + ch.get("UUID", "?").replace("com.hotspot.streamdock.", "")] += 1; continue
                             kids.append(plugin_instance(ch, cconv[0], cconv[1], f"{device}.{pid}.{m[0]}.{m[1]}.{idx}", pp))
                         inst["children"] = kids
-                        if target[0] == "opendeck.toggleaction": inst["states"] = [dict(st) for _ in range(max(1, len(kids)))]
+                        if target[0] in ("opendeck.toggleaction", "com.hotspot.streamdock.multiactions.LunBo", "com.hotspot.streamdock.multiactions.random"): inst["states"] = [dict(st) for _ in range(max(1, len(kids)))]
                         stats["children"] += len(kids)
                     if uuid.endswith("profile.rotate"):
                         sid = str(a.get("Settings", {}).get("ProfileUUID", "") or "").replace(".sdProfile", "")

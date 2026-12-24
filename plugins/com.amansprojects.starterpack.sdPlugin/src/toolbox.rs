@@ -155,6 +155,9 @@ pub struct HotkeySettings {
 	/// Hotkey Switch: which of the two shortcuts goes out next.
 	#[serde(rename = "Index")]
 	index: usize,
+	/// Click mode: how many times the shortcut is sent (`executionTimes`, 1 by default).
+	#[serde(rename = "executionTimes")]
+	times: Option<u32>,
 }
 
 /// A shortcut held down by a LongPress key: the task that repeats it, and the keys to release.
@@ -179,7 +182,9 @@ async fn hotkey_down(instance: &Instance, settings: &HotkeySettings, scan_codes:
 	let Some(hotkey) = settings.hotkeys.first().filter(|hotkey| !hotkey.is_empty()) else { return };
 	if settings.mode <= 0 {
 		if !is_win_l(hotkey) {
-			send_as(Some(hotkey), scan_codes).await;
+			for _ in 0..settings.times.unwrap_or(1).clamp(1, 99) {
+				send_as(Some(hotkey), scan_codes).await;
+			}
 		}
 		return;
 	}
