@@ -391,3 +391,7 @@ Je coche au fur et à mesure que tu me confirmes un résultat. Ce que j'ai pu v�
 - [ ] « Multi Action Toggle » (ancien « LunBo ») : chaque appui lance l'action suivante
 - [ ] « Multi Action LunBo » : la touche fait défiler ses images toute seule (1500 ms par défaut, champ « Durée de chaque image »), un appui lance celle affichée
 - [ ] « Multi Action Random » : chaque appui lance une des actions au hasard, jamais deux en même temps
+- [ ] Molette « Mouse event », Turn: scroll the wheel : tourner fait défiler (vertical ou horizontal selon le bouton), le montant suit « Scroll amount »
+- [ ] Molette « Mouse event », Turn: move the pointer : chaque cran déplace le pointeur de X / Y pixels, dans l'autre sens à gauche
+- [ ] Molette « Mouse event » avec Ctrl coché : Ctrl reste enfoncé pendant qu'on tourne et se relâche 500 ms après le dernier cran (zoom fluide dans un navigateur)
+- [ ] Molette « Mouse event », appui : clic (ou double clic) du bouton choisi (gauche, droit, milieu, roulette horizontale, précédent, suivant)

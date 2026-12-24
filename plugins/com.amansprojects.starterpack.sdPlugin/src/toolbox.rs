@@ -606,6 +606,100 @@ impl MouseEventAction {
 		}
 	}
 }
+/// Modifiers a knob keeps held while it turns, and which turn it was held for: Stream Dock holds them until 500 ms after the last
+/// tick (a timer restarted by each tick), so Ctrl + wheel zooms smoothly instead of tapping Ctrl for every tick.
+static KNOB_HELD: std::sync::LazyLock<std::sync::Mutex<(Vec<&'static str>, u64)>> = std::sync::LazyLock::new(Default::default);
+
+async fn knob_keys(names: &[&'static str], press: bool) {
+	if names.is_empty() {
+		return;
+	}
+	let action = if press { "Press" } else { "Release" };
+	let tokens = names.iter().map(|m| format!("Key({m}, {action})")).collect::<Vec<_>>().join(", ");
+	if let Err(error) = execute_input(Some(format!("[{tokens}]"))).await {
+		log::warn!("Failed to {} the held modifiers: {error}", action.to_lowercase());
+	}
+}
+
+/// Presses the modifiers that are not down yet and restarts the 500 ms wait before they are let go.
+async fn hold_knob_modifiers(modifiers: Vec<&'static str>) {
+	if modifiers.is_empty() {
+		return;
+	}
+	let (to_press, generation) = {
+		let mut held = KNOB_HELD.lock().unwrap();
+		held.1 += 1;
+		let to_press: Vec<&'static str> = modifiers.iter().copied().filter(|m| !held.0.contains(m)).collect();
+		held.0.extend(to_press.iter().copied());
+		(to_press, held.1)
+	};
+	knob_keys(&to_press, true).await;
+	tokio::spawn(async move {
+		tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+		let release = {
+			let mut held = KNOB_HELD.lock().unwrap();
+			if held.1 != generation {
+				return;
+			}
+			std::mem::take(&mut held.0)
+		};
+		knob_keys(&release, false).await;
+	});
+}
+
+impl MouseEventAction {
+	fn held_modifiers(settings: &serde_json::Value) -> Vec<&'static str> {
+		if number(settings, "openModifier", 0) == 0 {
+			return Vec::new();
+		}
+		[("Win", "Meta"), ("Shift", "Shift"), ("Ctrl", "Control"), ("Alt", "Alt")].into_iter().filter(|(key, _)| flag(settings, key)).map(|(_, name)| name).collect()
+	}
+
+	/// A knob turn (`performActionKnob`): `mouseEventIndexKnob` 0 scrolls (`mouseButtonIndexKnob` 0 vertical / 1 horizontal, by
+	/// `amountOfWheelMovementknob`), 1 moves the pointer by `xCoordinateKnob` / `yCoordinateKnob` per tick.
+	async fn knob_rotate(settings: &serde_json::Value, ticks: i16) {
+		let direction = if ticks < 0 { -1 } else { 1 };
+		let count = i64::from(ticks.unsigned_abs().max(1));
+		hold_knob_modifiers(Self::held_modifiers(settings)).await;
+		let token = if number(settings, "mouseEventIndexKnob", 0) == 1 {
+			let (dx, dy) = (number(settings, "xCoordinateKnob", 0), number(settings, "yCoordinateKnob", 0));
+			format!("MoveMouse({}, {}, Rel)", dx * direction * count, dy * direction * count)
+		} else {
+			let axis = if number(settings, "mouseButtonIndexKnob", 0) == 1 { "Horizontal" } else { "Vertical" };
+			let amount = number(settings, "amountOfWheelMovementknob", 1).max(1);
+			format!("Scroll({}, {axis})", amount * direction * count)
+		};
+		if let Err(error) = execute_input(Some(format!("[{token}]"))).await {
+			log::warn!("Failed to send the knob mouse event: {error}");
+		}
+	}
+
+	/// A knob press: a click (`mouseEventIndexKnob` 0) or double click (1) of the button `mouseButtonIndexKnob` (0 left, 1 right, 2 middle,
+	/// 3 horizontal wheel, 4 and 5 the side buttons).
+	async fn knob_press(settings: &serde_json::Value) {
+		let (x, y) = (number(settings, "xCoordinateKnob", -1), number(settings, "yCoordinateKnob", -1));
+		let repeat = if number(settings, "mouseEventIndexKnob", 0) == 0 { 1 } else { 2 };
+		let mut tokens = Vec::new();
+		if x > 0 || y > 0 {
+			tokens.push(format!("MoveMouse({x}, {y}, Abs)"));
+		}
+		let button = match number(settings, "mouseButtonIndexKnob", 0) {
+			1 => "Right",
+			2 => "Middle",
+			3 => "",
+			4 => "Back",
+			5 => "Forward",
+			_ => "Left",
+		};
+		for _ in 0..repeat {
+			tokens.push(if button.is_empty() { "Scroll(1, Horizontal)".to_owned() } else { format!("Button({button}, Click)") });
+		}
+		if let Err(error) = execute_input(Some(format!("[{}]", tokens.join(", ")))).await {
+			log::warn!("Failed to send the knob mouse click: {error}");
+		}
+	}
+}
+
 #[async_trait]
 impl Action for MouseEventAction {
 	const UUID: &'static str = "com.hotspot.streamdock.mouse.event";
@@ -617,12 +711,12 @@ impl Action for MouseEventAction {
 	}
 
 	async fn dial_down(&self, _instance: &Instance, settings: &Self::Settings) -> OpenActionResult<()> {
-		Self::run(settings, true, None).await;
+		Self::knob_press(settings).await;
 		Ok(())
 	}
 
 	async fn dial_rotate(&self, _instance: &Instance, settings: &Self::Settings, ticks: i16, _pressed: bool) -> OpenActionResult<()> {
-		Self::run(settings, true, Some(ticks)).await;
+		Self::knob_rotate(settings, ticks).await;
 		Ok(())
 	}
 }

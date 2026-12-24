@@ -30,6 +30,18 @@
 			function show() {
 				const ev = Number(document.getElementById("ev").value);
 				const wheel = ev == 3;
+				if (controller == "Encoder") {
+					// A knob: the event is what turning does (scroll or move the pointer), the button is the one a press clicks.
+					document.getElementById("ev").innerHTML = '<option value="0">Turn: scroll the wheel / Press: click</option><option value="1">Turn: move the pointer / Press: double click</option>';
+					document.getElementById("ev").value = String(settings[evKey] ?? 0);
+					document.getElementById("btn").innerHTML = '<option value="0">Left button (vertical wheel)</option><option value="1">Right button (horizontal wheel)</option><option value="2">Middle button</option><option value="3">Horizontal wheel button</option><option value="4">Back button</option><option value="5">Forward button</option>';
+					document.getElementById("btn").value = String(settings[btnKey] ?? 0);
+					const moving = Number(document.getElementById("ev").value) == 1;
+					document.getElementById("amountRow").style.display = moving ? "none" : "";
+					for (const id of ["x", "y"]) document.getElementById(id).closest(".sdpi-item").style.display = moving ? "" : "none";
+					for (const id of ["dest1", "dest2"]) document.getElementById(id).style.display = "none";
+					return;
+				}
 				document.getElementById("btn").innerHTML = wheel
 					? '<option value="0">Mouse Vertical Wheel</option><option value="1">Mouse Horizontal Wheel</option>'
 					: '<option value="0">Mouse Left Button</option><option value="1">Mouse Right Button</option>';
@@ -44,8 +56,7 @@
 				const sfx = knob ? "Knob" : "";
 				evKey = "mouseEventIndex" + sfx; btnKey = "mouseButtonIndex" + sfx; xKey = "xCoordinate" + sfx; yKey = "yCoordinate" + sfx;
 				amountKey = knob ? "amountOfWheelMovementknob" : "amountOfWheelMovement";
-				document.getElementById("ev").value = String(knob ? 3 : settings[evKey] ?? 0);
-				if (knob) { settings[evKey] = 3; document.getElementById("ev").disabled = true; }
+				document.getElementById("ev").value = String(settings[evKey] ?? 0);
 				document.getElementById("x").value = settings[xKey] >= 0 ? settings[xKey] : "";
 				document.getElementById("y").value = settings[yKey] >= 0 ? settings[yKey] : "";
 				document.getElementById("dx").value = settings.xCoordinateDest >= 0 ? settings.xCoordinateDest : "";
