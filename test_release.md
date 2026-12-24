@@ -376,3 +376,11 @@ Je coche au fur et à mesure que tu me confirmes un résultat. Ce que j'ai pu v�
 ## Touches figées (horloge bloquée) après un long moment
 - [ ] Laisser l'application réduite plus d'une heure : la touche Time affiche toujours l'heure exacte, sans redémarrage
 - [ ] Après une mise en veille ou une hibernation : les touches se redessinent et l'horloge repart
+
+## Hotkey (refait d'après le code de Stream Dock)
+- [ ] Hotkey en mode Click : le raccourci part une fois à l'appui
+- [ ] Hotkey en mode LongPress : le raccourci reste enfoncé tant que la touche est tenue, avec répétition après 0,4 s (essayer avec une simple lettre dans le Bloc-notes : elle se répète), et se relâche avec la touche
+- [ ] Hotkey Switch : deux touches Switch différentes alternent chacune de leur côté (avant, elles partageaient le même état)
+- [ ] Une touche Hotkey n'envoie que le premier raccourci (les trois raccourcis ne servent qu'aux molettes : gauche, droite, appui)
+- [ ] Win+L verrouille l'ordinateur au relâchement de la touche
+

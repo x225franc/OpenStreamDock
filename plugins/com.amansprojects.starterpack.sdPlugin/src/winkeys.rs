@@ -16,16 +16,14 @@ pub const RALT: u16 = 0xA5;
 pub const META: u16 = 0x5B;
 pub const RMETA: u16 = 0x5C;
 
-/// Presses the modifiers, clicks the key, releases everything in reverse order.
+/// One key event: the key goes down (`up` false) or comes back up.
 #[cfg(windows)]
-pub fn send_combo(modifiers: &[u16], key: Option<u16>, scan_codes: bool) {
-	use std::{thread::sleep, time::Duration};
+pub fn key_event(vk: u16, up: bool, scan_codes: bool) {
 	use windows::Win32::UI::Input::KeyboardAndMouse::{
 		INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE, MAPVK_VK_TO_VSC_EX, MapVirtualKeyW,
 		SendInput, VIRTUAL_KEY,
 	};
-
-	let send = |vk: u16, up: bool| {
+	{
 		let mapped = unsafe { MapVirtualKeyW(vk as u32, MAPVK_VK_TO_VSC_EX) };
 		// Keys of the extended block (right-hand modifiers, Windows keys, arrows, navigation keys) carry an 0xE0 prefix.
 		let extended = mapped & 0xFF00 == 0xE000 || mapped & 0xFF00 == 0xE100 || matches!(vk, 0x5B | 0x5C | 0xA3 | 0xA5);
@@ -47,6 +45,18 @@ pub fn send_combo(modifiers: &[u16], key: Option<u16>, scan_codes: bool) {
 			Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: VIRTUAL_KEY(virtual_key), wScan: scan, dwFlags: flags, time: 0, dwExtraInfo: 0 } },
 		};
 		unsafe { SendInput(&[input], std::mem::size_of::<INPUT>() as i32) };
+	}
+}
+
+#[cfg(not(windows))]
+pub fn key_event(_vk: u16, _up: bool, _scan_codes: bool) {}
+
+/// Presses the modifiers, clicks the key, releases everything in reverse order.
+#[cfg(windows)]
+pub fn send_combo(modifiers: &[u16], key: Option<u16>, scan_codes: bool) {
+	use std::{thread::sleep, time::Duration};
+	let send = |vk: u16, up: bool| {
+		key_event(vk, up, scan_codes);
 		sleep(Duration::from_millis(12));
 	};
 
@@ -65,6 +75,17 @@ pub fn send_combo(modifiers: &[u16], key: Option<u16>, scan_codes: bool) {
 #[cfg(not(windows))]
 pub fn send_combo(_modifiers: &[u16], _key: Option<u16>, _scan_codes: bool) {
 	log::warn!("Native shortcuts are only available on Windows");
+}
+
+/// Presses (`up` false) or releases the keys one after the other, the way a keyboard does, off the async runtime.
+pub async fn press_keys(keys: Vec<u16>, up: bool, scan_codes: bool) {
+	let _ = tokio::task::spawn_blocking(move || {
+		for vk in keys {
+			key_event(vk, up, scan_codes);
+			std::thread::sleep(std::time::Duration::from_millis(12));
+		}
+	})
+	.await;
 }
 
 /// `send_combo` off the async runtime (it sleeps between keys).

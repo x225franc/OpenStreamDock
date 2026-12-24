@@ -2,8 +2,6 @@
 //! They use Stream Dock's own action ids and settings format, so profiles imported from Stream Dock work unchanged.
 //! Settings layout and behaviour were read from Stream Dock's own profiles and from `SDActionCanvasLabel::performAction`.
 
-use std::sync::atomic::{AtomicBool, Ordering};
-
 use openaction::*;
 use serde::{Deserialize, Serialize};
 
@@ -107,15 +105,16 @@ impl Hotkey {
 	/// Modifiers (as virtual key codes) and the key, for the native sender.
 	fn to_keys(&self) -> (Vec<u16>, Option<u16>) {
 		use crate::winkeys::*;
+		// Stream Dock's own order (`getHotkeyActionValues`): Windows, Ctrl, Shift, Alt.
 		let modifiers = [
+			(self.meta, META),
+			(self.rmeta, RMETA),
 			(self.ctrl, CONTROL),
 			(self.rctrl, RCONTROL),
 			(self.shift, SHIFT),
 			(self.rshift, RSHIFT),
 			(self.alt, ALT),
 			(self.ralt, RALT),
-			(self.meta, META),
-			(self.rmeta, RMETA),
 		]
 		.into_iter()
 		.filter(|(on, _)| *on)
@@ -149,36 +148,76 @@ pub struct HotkeySettings {
 	coalesce: bool,
 	#[serde(rename = "Hotkeys")]
 	hotkeys: Vec<Hotkey>,
-	/// 0: Click (send on press), 1: LongPress (send when the key has been held for three seconds).
+	/// 0: Click (the shortcut is sent once when the key is pressed), 1: LongPress (the shortcut is held down while the key is held,
+	/// repeating like a keyboard key), anything else: held down without repeating.
 	#[serde(rename = "hotkeyRadioButtonIndex")]
 	mode: i64,
+	/// Hotkey Switch: which of the two shortcuts goes out next.
+	#[serde(rename = "Index")]
+	index: usize,
 }
 
-/// How long a key must be held in LongPress mode (what Stream Dock waits: 3015 ms).
-const LONG_PRESS: std::time::Duration = std::time::Duration::from_millis(3015);
-static PRESSED_AT: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<String, std::time::Instant>>> =
-	std::sync::LazyLock::new(Default::default);
+/// A shortcut held down by a LongPress key: the task that repeats it, and the keys to release.
+struct Held {
+	repeat: Option<tokio::task::JoinHandle<()>>,
+	keys: Vec<u16>,
+	scan_codes: bool,
+}
+static HELD: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<String, Held>>> = std::sync::LazyLock::new(Default::default);
+/// A key repeats after 400 ms, then every 40 ms (the timers of `performActionKeyDown`).
+const REPEAT_DELAY: std::time::Duration = std::time::Duration::from_millis(400);
+const REPEAT_RATE: std::time::Duration = std::time::Duration::from_millis(40);
 
+/// Win+L locks the computer: Stream Dock sends it when the key is released, never twice.
+fn is_win_l(hotkey: &Hotkey) -> bool {
+	let (modifiers, key) = hotkey.to_keys();
+	key == Some(0x4C) && modifiers.iter().all(|m| matches!(*m, crate::winkeys::META | crate::winkeys::RMETA)) && !modifiers.is_empty()
+}
+
+/// A key press uses the first shortcut only (the knobs use all three: left, right, press).
 async fn hotkey_down(instance: &Instance, settings: &HotkeySettings, scan_codes: bool) {
-	if settings.mode == 1 {
-		PRESSED_AT.lock().unwrap().insert(format!("{:?}", instance.instance_id), std::time::Instant::now());
+	let Some(hotkey) = settings.hotkeys.first().filter(|hotkey| !hotkey.is_empty()) else { return };
+	if settings.mode <= 0 {
+		if !is_win_l(hotkey) {
+			send_as(Some(hotkey), scan_codes).await;
+		}
 		return;
 	}
-	// The other two shortcuts, when set, follow the first one.
-	for hotkey in settings.hotkeys.iter().take(3).filter(|h| !h.is_empty()) {
-		send_as(Some(hotkey), scan_codes).await;
+	// LongPress: modifiers down, then the key; released with the key. Mode 1 also repeats the last key like a held keyboard key.
+	let (modifiers, key) = hotkey.to_keys();
+	let mut keys = modifiers;
+	keys.extend(key);
+	let Some(&last) = keys.last() else { return };
+	crate::winkeys::press_keys(keys.clone(), false, scan_codes).await;
+	let repeat = (settings.mode == 1).then(|| {
+		tokio::spawn(async move {
+			tokio::time::sleep(REPEAT_DELAY).await;
+			loop {
+				crate::winkeys::press_keys(vec![last], false, scan_codes).await;
+				tokio::time::sleep(REPEAT_RATE).await;
+			}
+		})
+	});
+	if let Some(previous) = HELD.lock().unwrap().insert(format!("{:?}", instance.instance_id), Held { repeat, keys, scan_codes })
+		&& let Some(task) = previous.repeat
+	{
+		task.abort();
 	}
 }
 
 async fn hotkey_up(instance: &Instance, settings: &HotkeySettings, scan_codes: bool) {
-	if settings.mode != 1 {
+	let held = HELD.lock().unwrap().remove(&format!("{:?}", instance.instance_id));
+	if let Some(held) = held {
+		if let Some(task) = held.repeat {
+			task.abort();
+		}
+		let mut keys = held.keys;
+		keys.reverse();
+		crate::winkeys::press_keys(keys, true, held.scan_codes).await;
 		return;
 	}
-	let pressed = PRESSED_AT.lock().unwrap().remove(&format!("{:?}", instance.instance_id));
-	if pressed.is_some_and(|at| at.elapsed() >= LONG_PRESS) {
-		for hotkey in settings.hotkeys.iter().take(3).filter(|h| !h.is_empty()) {
-			send_as(Some(hotkey), scan_codes).await;
-		}
+	if let Some(hotkey) = settings.hotkeys.first().filter(|hotkey| settings.mode <= 0 && is_win_l(hotkey)) {
+		send_as(Some(hotkey), scan_codes).await;
 	}
 }
 
@@ -247,17 +286,24 @@ impl Action for SuperHotkeyAction {
 	}
 }
 
-/// Alternates between the first and the second shortcut on every press.
+/// Alternates between the first and the second shortcut on every press, each key on its own (Stream Dock keeps an `Index` per key;
+/// the key's two images follow, the host changes them on every press).
 pub struct HotkeySwitchAction;
-static SWITCH_SECOND: AtomicBool = AtomicBool::new(false);
+static SWITCH_INDEX: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<String, usize>>> = std::sync::LazyLock::new(Default::default);
 #[async_trait]
 impl Action for HotkeySwitchAction {
 	const UUID: &'static str = "com.hotspot.streamdock.system.hotkeySwitch";
 	type Settings = HotkeySettings;
 
-	async fn key_down(&self, _instance: &Instance, settings: &Self::Settings) -> OpenActionResult<()> {
-		let second = SWITCH_SECOND.fetch_xor(true, Ordering::Relaxed);
-		send(settings.hotkeys.get(usize::from(second))).await;
+	async fn key_down(&self, instance: &Instance, settings: &Self::Settings) -> OpenActionResult<()> {
+		let index = {
+			let mut indexes = SWITCH_INDEX.lock().unwrap();
+			let index = indexes.entry(format!("{:?}", instance.instance_id)).or_insert(settings.index.min(1));
+			let current = *index;
+			*index = usize::from(current == 0);
+			current
+		};
+		send(settings.hotkeys.get(index)).await;
 		Ok(())
 	}
 }
