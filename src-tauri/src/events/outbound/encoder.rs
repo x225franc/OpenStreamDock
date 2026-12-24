@@ -23,6 +23,25 @@ struct DialRotateEvent {
 	payload: DialRotatePayload,
 }
 
+/// Stream Dock lets a knob change the page or the scene once per 100 ms at most (`triggerInterval`, one timer per knob): a fast
+/// turn would otherwise skip past several pages in a row.
+const TRIGGER_INTERVAL: std::time::Duration = std::time::Duration::from_millis(100);
+
+static LAST_TRIGGER: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<(String, u8), std::time::Instant>>> =
+	std::sync::LazyLock::new(Default::default);
+
+/// Whether this knob may trigger a page or scene change now; records the trigger when it may.
+fn may_trigger(device: &str, index: u8) -> bool {
+	let now = std::time::Instant::now();
+	let mut last = LAST_TRIGGER.lock().unwrap();
+	let key = (device.to_owned(), index);
+	if matches!(last.get(&key), Some(at) if now.duration_since(*at) < TRIGGER_INTERVAL) {
+		return false;
+	}
+	last.insert(key, now);
+	true
+}
+
 pub async fn dial_rotate(device: &str, index: u8, ticks: i16) -> Result<(), anyhow::Error> {
 	let mut locks = acquire_locks_mut().await;
 	let selected_profile = locks.device_stores.get_selected_profile(device)?;
@@ -39,7 +58,19 @@ pub async fn dial_rotate(device: &str, index: u8, ticks: i16) -> Result<(), anyh
 		let step = if ticks < 0 { -1 } else { 1 };
 		let profile = context.profile.clone();
 		drop(locks);
+		if !may_trigger(device, index) {
+			return Ok(());
+		}
 		return crate::pages::navigate(device, &profile, step).await;
+	}
+	if instance.action.uuid == crate::pages::SCENE_SHIFT {
+		let step = if ticks < 0 { -1 } else { 1 };
+		let profile = context.profile.clone();
+		drop(locks);
+		if !may_trigger(device, index) {
+			return Ok(());
+		}
+		return crate::pages::scene_step(device, &profile, step).await;
 	}
 
 	if crate::pages::is_knob_parent(&instance.action.uuid) {

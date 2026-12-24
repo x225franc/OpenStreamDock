@@ -114,6 +114,38 @@ fn toggle_microphone_mute() {
 	}
 }
 
+/// Moves the default capture device's volume by `percent` points (`increaseMicrophoneVolume(2)` / `decreaseMicrophoneVolume(2)` in
+/// Stream Dock, one call per knob tick).
+#[cfg(windows)]
+fn change_microphone_volume(percent: i32) {
+	use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
+	use windows::Win32::Media::Audio::{IMMDeviceEnumerator, MMDeviceEnumerator, eCapture, eConsole};
+	use windows::Win32::System::Com::{CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoUninitialize};
+
+	unsafe {
+		let initialised = CoInitializeEx(None, COINIT_MULTITHREADED).is_ok();
+		let result = (|| -> windows::core::Result<f32> {
+			let enumerator: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
+			let device = enumerator.GetDefaultAudioEndpoint(eCapture, eConsole)?;
+			let volume: IAudioEndpointVolume = device.Activate(CLSCTX_ALL, None)?;
+			let level = (volume.GetMasterVolumeLevelScalar()? + percent as f32 / 100.0).clamp(0.0, 1.0);
+			volume.SetMasterVolumeLevelScalar(level, std::ptr::null())?;
+			Ok(level)
+		})();
+		if let Err(error) = result {
+			log::warn!("Failed to change the microphone volume: {error}");
+		}
+		if initialised {
+			CoUninitialize();
+		}
+	}
+}
+
+#[cfg(not(windows))]
+fn change_microphone_volume(_percent: i32) {
+	log::warn!("The microphone volume is only available on Windows");
+}
+
 #[cfg(not(windows))]
 fn toggle_microphone_mute() {
 	log::warn!("Microphone mute is only available on Windows");
@@ -151,7 +183,31 @@ quick_action!(SearchBarAction, "com.hotspot.streamdock.hotkey.quicktool.searchba
 
 // Quick Control
 quick_action!(SleepAction, "com.hotspot.streamdock.quickcontrol.sleep", Quick::Cmd("rundll32.exe powrprof.dll,SetSuspendState 0,1,0"));
-quick_action!(MicrophoneAction, "com.hotspot.streamdock.quickcontrol.microphone", Quick::Microphone);
+
+/// Press: mute or unmute. On a knob, turning also moves the volume by 2 points per tick, as in Stream Dock.
+pub struct MicrophoneAction;
+#[async_trait]
+impl Action for MicrophoneAction {
+	const UUID: &'static str = "com.hotspot.streamdock.quickcontrol.microphone";
+	type Settings = serde_json::Value;
+
+	async fn key_down(&self, _instance: &Instance, _settings: &Self::Settings) -> OpenActionResult<()> {
+		run(Quick::Microphone).await
+	}
+
+	async fn dial_down(&self, _instance: &Instance, _settings: &Self::Settings) -> OpenActionResult<()> {
+		run(Quick::Microphone).await
+	}
+
+	async fn dial_rotate(&self, _instance: &Instance, _settings: &Self::Settings, ticks: i16, _pressed: bool) -> OpenActionResult<()> {
+		let percent = i32::from(ticks).clamp(-20, 20) * 2;
+		if let Err(error) = tokio::task::spawn_blocking(move || change_microphone_volume(percent)).await {
+			log::warn!("Microphone volume task failed: {error}");
+		}
+		Ok(())
+	}
+}
+
 // Windows ignores a synthetic Win+P, so the projection panel is opened by the program behind that shortcut.
 quick_action!(SwitchScreenAction, "com.hotspot.streamdock.hotkey.quickcontrol.switchscreen", Quick::Cmd("DisplaySwitch.exe"));
 quick_action!(SpeechRecognitionAction, "com.hotspot.streamdock.hotkey.quickcontrol.speechrecognition", Quick::Combo(&[W::META], 72));

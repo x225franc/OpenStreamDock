@@ -20,6 +20,22 @@ pub const FOLDER_PREFIX: &str = "__folder_";
 pub const INDICATOR: &str = "com.hotspot.streamdock.page.indicator";
 
 /// Operation Flow's three knob actions: each holds a list of child actions, like Multi Action does for keys.
+/// Stream Dock's carousel: the key rotates through its children every `StepTime` ms (1500 by default); a press runs the one shown.
+pub const LUNBO: &str = "com.hotspot.streamdock.multiactions.LunBo";
+/// A press runs one child picked at random.
+pub const RANDOM: &str = "com.hotspot.streamdock.multiactions.random";
+pub const TOGGLE: &str = "opendeck.toggleaction";
+
+/// Parents whose children take turns (one per press) instead of all running: Toggle, LunBo and Random.
+pub fn is_cycle_parent(uuid: &str) -> bool {
+	matches!(uuid, TOGGLE | LUNBO | RANDOM)
+}
+
+/// Every parent that holds a list of child keys on a key (not a knob).
+pub fn is_key_parent(uuid: &str) -> bool {
+	uuid == "opendeck.multiaction" || is_cycle_parent(uuid)
+}
+
 pub const ACTION_TRIGGER: &str = "com.hotspot.streamdock.multiactions.ActionTrigger";
 pub const ACTION_WHEEL: &str = "com.hotspot.streamdock.multiactions.ActionWheel";
 pub const KNOB_GROUP: &str = "com.hotspot.streamdock.system.KnobOperatingGroup";
@@ -172,6 +188,17 @@ pub fn scenes(device: &str) -> Result<Vec<(String, String)>, anyhow::Error> {
 		.collect();
 	scenes.sort_by_key(|(label, _)| natural_key(label));
 	Ok(scenes)
+}
+
+/// Moves `step` scenes along the sidebar order (a knob turned on a Scene Shift action).
+pub async fn scene_step(device: &str, current: &str, step: i32) -> Result<(), anyhow::Error> {
+	let scenes = scenes(device)?;
+	if scenes.len() < 2 {
+		return Ok(());
+	}
+	let (base, _) = split_page(current);
+	let index = scenes.iter().position(|(label, _)| label == base).unwrap_or(0) as i32;
+	switch_profile(SwitchProfileEvent::new(device.to_owned(), scenes[(index + step).rem_euclid(scenes.len() as i32) as usize].1.clone())).await
 }
 
 /// Scene Shift: "NextScene" / "PreviousScene" cycle through the scenes, anything else names a profile.

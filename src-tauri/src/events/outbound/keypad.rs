@@ -21,6 +21,18 @@ struct KeyEvent {
 	payload: GenericInstancePayload,
 }
 
+/// A number in `0..n`, good enough to pick one of a few actions (no need for a random-number crate).
+fn random_below(n: usize) -> usize {
+	use std::sync::atomic::{AtomicU64, Ordering};
+	static COUNTER: AtomicU64 = AtomicU64::new(0x9E37_79B9_7F4A_7C15);
+	let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(0);
+	let mut x = nanos ^ COUNTER.fetch_add(0x9E37_79B9_7F4A_7C15, Ordering::Relaxed);
+	x ^= x >> 33;
+	x = x.wrapping_mul(0xff51_afd7_ed55_8ccd);
+	x ^= x >> 33;
+	(x % n.max(1) as u64) as usize
+}
+
 /// Runs a child action once, as a press of a key (what Stream Dock's `performAction` does for each child of a knob action).
 pub async fn perform_child(child: &crate::shared::ActionInstance) -> Result<(), anyhow::Error> {
 	if child.action.uuid == "com.hotspot.streamdock.multiactions.delay" {
@@ -177,12 +189,17 @@ pub async fn key_down(device: &str, key: u8) -> Result<(), anyhow::Error> {
 		}
 
 		run_multiaction_once(device, &context, &children, &delays).await?;
-	} else if instance.action.uuid == "opendeck.toggleaction" {
+	} else if crate::pages::is_cycle_parent(&instance.action.uuid) {
 		let children = instance.children.as_ref().unwrap();
 		if children.is_empty() {
 			return Ok(());
 		}
-		let child = &children[instance.current_state as usize];
+		if instance.action.uuid == crate::pages::RANDOM {
+			// The child picked here is the one that gets the release too.
+			instance.current_state = random_below(children.len()) as u16;
+		}
+		let children = instance.children.as_ref().unwrap();
+		let child = &children[(instance.current_state as usize).min(children.len() - 1)];
 		send_to_plugin(
 			&child.action.plugin,
 			&KeyEvent {
@@ -269,13 +286,13 @@ pub async fn key_up(device: &str, key: u8) -> Result<(), anyhow::Error> {
 		return crate::pages::navigate(&device, &profile, step).await;
 	}
 
-	if instance.action.uuid == "opendeck.toggleaction" {
+	if crate::pages::is_cycle_parent(&instance.action.uuid) {
 		let index = instance.current_state as usize;
 		let children = instance.children.as_ref().unwrap();
 		if children.is_empty() {
 			return Ok(());
 		}
-		let child = &children[index];
+		let child = &children[index.min(children.len() - 1)];
 		send_to_plugin(
 			&child.action.plugin,
 			&KeyEvent {
@@ -287,7 +304,10 @@ pub async fn key_up(device: &str, key: u8) -> Result<(), anyhow::Error> {
 			},
 		)
 		.await?;
-		instance.current_state = ((index + 1) % instance.children.as_ref().unwrap().len()) as u16;
+		// Toggle moves on to the next child; LunBo turns by itself and Random picks again at the next press.
+		if instance.action.uuid == crate::pages::TOGGLE {
+			instance.current_state = ((index + 1) % instance.children.as_ref().unwrap().len()) as u16;
+		}
 	} else if instance.action.uuid != "opendeck.multiaction" {
 		if instance.states.len() == 2 && !instance.action.disable_automatic_states {
 			instance.current_state = (instance.current_state + 1) % (instance.states.len() as u16);

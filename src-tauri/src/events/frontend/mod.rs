@@ -116,7 +116,7 @@ fn group_of(uuid: &str) -> Option<&'static str> {
 		{
 			"Toolbox"
 		}
-		"opendeck.multiaction" | "opendeck.toggleaction" | "com.hotspot.streamdock.multiactions.delay" | "com.hotspot.streamdock.multiactions.ActionTrigger" | "com.hotspot.streamdock.multiactions.ActionWheel" | "com.hotspot.streamdock.system.KnobOperatingGroup" => "Operation Flow",
+		"opendeck.multiaction" | "opendeck.toggleaction" | "com.hotspot.streamdock.multiactions.LunBo" | "com.hotspot.streamdock.multiactions.random" | "com.hotspot.streamdock.multiactions.delay" | "com.hotspot.streamdock.multiactions.ActionTrigger" | "com.hotspot.streamdock.multiactions.ActionWheel" | "com.hotspot.streamdock.system.KnobOperatingGroup" => "Operation Flow",
 		"com.hotspot.streamdock.soundboard.playaudio" | "com.hotspot.streamdock.soundboard.stopaudioplay" => "Audio Player",
 		_ => return None,
 	})

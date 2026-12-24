@@ -27,7 +27,7 @@
 		else profile.keys[$inspectedParentAction!.position] = value;
 	}
 	$: knobLabels = knobChildLabels(parentUuid);
-	$: parentTitle = knobLabels.length ? slots[$inspectedParentAction!.position]!.action.name : parentUuid == "opendeck.toggleaction" ? $t("parent_action_view.toggle") : $t("parent_action_view.multi");
+	$: parentTitle = knobLabels.length ? slots[$inspectedParentAction!.position]!.action.name : cycleTitle(parentUuid);
 	$: knobHint =
 		parentUuid == "com.hotspot.streamdock.multiactions.ActionTrigger"
 			? $t("parent_action_view.hint_trigger")
@@ -48,10 +48,22 @@
 		if (event.dataTransfer?.types.includes("action")) event.dataTransfer.dropEffect = "copy";
 	}
 
+	const LUNBO = "com.hotspot.streamdock.multiactions.LunBo";
+	const RANDOM = "com.hotspot.streamdock.multiactions.random";
+	/** Toggle, LunBo and Random: the children take turns instead of all running. */
+	function isCycleParent(uuid: string | undefined): boolean {
+		return uuid == "opendeck.toggleaction" || uuid == LUNBO || uuid == RANDOM;
+	}
+	function cycleTitle(uuid: string | undefined): string {
+		if (uuid == LUNBO) return $t("parent_action_view.lunbo");
+		if (uuid == RANDOM) return $t("parent_action_view.random");
+		return uuid == "opendeck.toggleaction" ? $t("parent_action_view.toggle") : $t("parent_action_view.multi");
+	}
+
 	async function addAction(action: Action) {
 		if (
 			(parentUuid == "opendeck.multiaction" && !action.supported_in_multi_actions) ||
-			(parentUuid == "opendeck.toggleaction" && (action.uuid == "opendeck.multiaction" || action.uuid == "opendeck.toggleaction"))
+			(isCycleParent(parentUuid) && (action.uuid == "opendeck.multiaction" || isCycleParent(action.uuid)))
 		) {
 			return;
 		}
@@ -184,6 +196,23 @@
 				<span class="text-xs text-neutral-500">{$t("parent_action_view.0_cycles_until_the_key_is")}</span>
 			{/if}
 		</div>
+	{:else if parentUuid == LUNBO}
+		<!-- Stream Dock's `StepTime`: how long each picture stays before the next one (1500 ms by default). -->
+		<div class="mt-3 flex flex-row flex-wrap items-center gap-x-5 gap-y-2 px-3 py-2 text-sm bg-neutral-800 border border-neutral-600 rounded-lg">
+			<label class="flex items-center gap-2">
+				{$t("parent_action_view.step_time")}
+				<input
+					type="number"
+					min="200"
+					max="600000"
+					step="100"
+					value={parentSettings?.StepTime ?? 1500}
+					on:change={(e) => setParentSetting("StepTime", Math.max(200, parseInt(e.currentTarget.value) || 1500))}
+					class="no-spinner w-20 px-1 py-0.5 text-center bg-neutral-900 border border-neutral-600 rounded"
+				/>
+				<span class="text-neutral-500">ms</span>
+			</label>
+		</div>
 	{/if}
 </div>
 
@@ -193,14 +222,14 @@
 	class="flex flex-col h-128 overflow-auto"
 	on:click={() => ($inspectedInstance = null)}
 	role="list"
-	aria-label="{parentUuid == 'opendeck.toggleaction' ? $t('parent_action_view.toggle') : $t('parent_action_view.multi')} {$t('parent_action_view.children')}"
+	aria-label="{cycleTitle(parentUuid)} {$t('parent_action_view.children')}"
 	on:keydown={handleListKeydown}
 >
 	{#each children as instance, index}
 		<!-- svelte-ignore a11y-no-noninteractive-tabindex a11y-no-noninteractive-element-interactions -->
 		<div
 			class="flex flex-row items-center mx-4 my-1 bg-neutral-700 hover:bg-neutral-600 transition-colors border border-neutral-600 rounded-lg focus-within:outline-solid focus-within:outline-offset-2 focus-within:outline-blue-500"
-			class:my-2={parentUuid == "opendeck.toggleaction"}
+			class:my-2={isCycleParent(parentUuid)}
 			on:click|stopPropagation={() => ($inspectedInstance = instance.context)}
 			on:focus|stopPropagation={() => ($inspectedInstance = instance.context)}
 			on:keydown={(e) => {
@@ -216,7 +245,7 @@
 				scale={3 / 4}
 				role="presentation"
 				tabindex={-1}
-				label={(parentUuid == "opendeck.toggleaction" ? $t("parent_action_view.toggle") : $t("parent_action_view.multi")) +
+				label={cycleTitle(parentUuid) +
 					" " +
 					$t("parent_action_view.child") +
 					" " +

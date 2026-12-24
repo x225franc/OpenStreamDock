@@ -4,6 +4,7 @@
 mod application_watcher;
 mod device_sleep;
 mod elgato;
+mod lunbo;
 mod mirabox;
 mod open_apps;
 mod pages;
@@ -212,6 +213,8 @@ async fn main() {
 					tokio::time::sleep(std::time::Duration::from_secs(10)).await;
 				}
 			});
+
+			tokio::spawn(lunbo::run());
 
 			tokio::spawn(async {
 				loop {

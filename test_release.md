@@ -384,3 +384,10 @@ Je coche au fur et à mesure que tu me confirmes un résultat. Ce que j'ai pu v�
 - [ ] Une touche Hotkey n'envoie que le premier raccourci (les trois raccourcis ne servent qu'aux molettes : gauche, droite, appui)
 - [ ] Win+L verrouille l'ordinateur au relâchement de la touche
 
+## Molettes et Multi Action (d'après le code de Stream Dock)
+- [ ] Molette « Page change » : tourner vite ne saute plus plusieurs pages, un seul changement par 100 ms (comme `triggerInterval`)
+- [ ] Molette « Scene Shift » : tourner à droite passe à la scène suivante, à gauche à la précédente (même limite de 100 ms)
+- [ ] Molette « Microphone » : tourner règle le volume du micro de 2 points par cran, appuyer coupe / remet le son
+- [ ] « Multi Action Toggle » (ancien « LunBo ») : chaque appui lance l'action suivante
+- [ ] « Multi Action LunBo » : la touche fait défiler ses images toute seule (1500 ms par défaut, champ « Durée de chaque image »), un appui lance celle affichée
+- [ ] « Multi Action Random » : chaque appui lance une des actions au hasard, jamais deux en même temps

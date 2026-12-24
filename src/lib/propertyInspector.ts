@@ -20,6 +20,8 @@ export function isParentAction(uuid: string): boolean {
 	return (
 		uuid == "opendeck.multiaction" ||
 		uuid == "opendeck.toggleaction" ||
+		uuid == "com.hotspot.streamdock.multiactions.LunBo" ||
+		uuid == "com.hotspot.streamdock.multiactions.random" ||
 		uuid == "com.hotspot.streamdock.multiactions.ActionTrigger" ||
 		uuid == "com.hotspot.streamdock.multiactions.ActionWheel" ||
 		uuid == "com.hotspot.streamdock.system.KnobOperatingGroup"

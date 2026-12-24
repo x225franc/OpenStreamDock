@@ -528,11 +528,37 @@ pub static CATEGORIES: LazyLock<RwLock<HashMap<String, Category>>> = LazyLock::n
 				.unwrap(),
 				serde_json::from_value(serde_json::json!(
 					{
-						"name": "Multi Action LunBo",
+						"name": "Multi Action Toggle",
 						"icon": "opendeck/toggle-action.png",
 						"plugin": "opendeck",
 						"uuid": "opendeck.toggleaction",
-						"tooltip": "Cycle through multiple actions",
+						"tooltip": "Each press runs the next action",
+						"controllers": [ "Keypad" ],
+						"states": [ { "image": "opendeck/toggle-action.png" } ],
+						"supported_in_multi_actions": false
+					}
+				))
+				.unwrap(),
+				serde_json::from_value(serde_json::json!(
+					{
+						"name": "Multi Action LunBo",
+						"icon": "opendeck/toggle-action.png",
+						"plugin": "opendeck",
+						"uuid": "com.hotspot.streamdock.multiactions.LunBo",
+						"tooltip": "The key rotates through its actions by itself; a press runs the one shown",
+						"controllers": [ "Keypad" ],
+						"states": [ { "image": "opendeck/toggle-action.png" } ],
+						"supported_in_multi_actions": false
+					}
+				))
+				.unwrap(),
+				serde_json::from_value(serde_json::json!(
+					{
+						"name": "Multi Action Random",
+						"icon": "opendeck/toggle-action.png",
+						"plugin": "opendeck",
+						"uuid": "com.hotspot.streamdock.multiactions.random",
+						"tooltip": "Each press runs one of the actions picked at random",
 						"controllers": [ "Keypad" ],
 						"states": [ { "image": "opendeck/toggle-action.png" } ],
 						"supported_in_multi_actions": false

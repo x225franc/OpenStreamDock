@@ -38,7 +38,7 @@ pub async fn create_instance(app: AppHandle, mut action: Action, context: Contex
 		};
 		children.push(instance.clone());
 
-		if parent.action.uuid == "opendeck.toggleaction" && parent.states.len() < children.len() {
+		if crate::pages::is_cycle_parent(&parent.action.uuid) && parent.states.len() < children.len() {
 			parent.states.push(crate::shared::ActionState {
 				image: "opendeck/toggle-action.png".to_owned(),
 				..Default::default()
@@ -60,7 +60,7 @@ pub async fn create_instance(app: AppHandle, mut action: Action, context: Contex
 			states: action.states.clone(),
 			current_state: 0,
 			settings: serde_json::Value::Object(serde_json::Map::new()),
-			children: if matches!(action.uuid.as_str(), "opendeck.multiaction" | "opendeck.toggleaction") || crate::pages::is_knob_parent(&action.uuid) {
+			children: if crate::pages::is_key_parent(&action.uuid) || crate::pages::is_knob_parent(&action.uuid) {
 				Some(vec![])
 			} else {
 				None
@@ -213,7 +213,7 @@ pub async fn remove_instance(context: ActionContext) -> Result<(), Error> {
 				break;
 			}
 		}
-		if instance.action.uuid == "opendeck.toggleaction" {
+		if crate::pages::is_cycle_parent(&instance.action.uuid) {
 			if instance.current_state as usize >= children.len() {
 				instance.current_state = if children.is_empty() { 0 } else { children.len() as u16 - 1 };
 			}
@@ -261,7 +261,7 @@ pub async fn set_state(context: ActionContext, index: u16, state: ActionState) -
 /// Stores one of the Multi Action's cycle options (`cycle`, `cycleNumber`, `cycleDelay`) and returns the settings.
 #[command]
 pub async fn set_parent_setting(parent_context: ActionContext, key: String, value: serde_json::Value) -> Result<serde_json::Value, Error> {
-	if !matches!(key.as_str(), "cycle" | "cycleNumber" | "cycleDelay") {
+	if !matches!(key.as_str(), "cycle" | "cycleNumber" | "cycleDelay" | "StepTime") {
 		return Ok(serde_json::Value::Null);
 	}
 	let mut locks = acquire_locks_mut().await;
