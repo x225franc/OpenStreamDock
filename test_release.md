@@ -397,3 +397,9 @@ Je coche au fur et à mesure que tu me confirmes un résultat. Ce que j'ai pu v�
 - [ ] Molette « Mouse event », appui : clic (ou double clic) du bouton choisi (gauche, droit, milieu, roulette horizontale, précédent, suivant)
 - [ ] Réimporter un profil Stream Dock qui contient des touches Toggle, LunBo ou Random : chacune retrouve son type (et non un Multi Action qui lance tout)
 - [ ] Hotkey (touche, mode Click) : le champ « Executions » envoie le raccourci N fois à chaque appui (1 par défaut) ; il disparaît en mode LongPress
+
+## Plugins web figés (horloge Time bloquée après une veille)
+- [ ] Laisser l'ordinateur se mettre en veille, le réveiller : l'horloge Time se met à l'heure d'elle-même dans les 15 secondes qui suivent le réveil
+- [ ] Les autres plugins web (Weather, Cosmetic Key, Screensaver) reprennent aussi sans relancer l'application
+- [ ] Journal `OpenStreamDock.log` : la ligne « Webview plugin ... did not survive the sleep; restarting it » apparaît après un réveil où un plugin était figé
+- [ ] Aucun redémarrage inutile en usage normal : pas de ligne « stopped responding » pendant plusieurs heures

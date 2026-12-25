@@ -37,6 +37,16 @@ pub async fn init_webserver(prefix: PathBuf) {
 			continue;
 		};
 		let mut url = url.into_owned();
+		if let Some(uuid) = url.strip_prefix("/__opendeck_alive/") {
+			super::record_heartbeat(uuid);
+			let mut response = Response::empty(204);
+			response.add_header(Header {
+				field: "Access-Control-Allow-Origin".parse().unwrap(),
+				value: "*".parse().unwrap(),
+			});
+			let _ = request.respond(response);
+			continue;
+		}
 		if url.contains('?') {
 			url = url.split_once('?').unwrap().0.to_owned();
 		}

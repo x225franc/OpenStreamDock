@@ -36,6 +36,21 @@ enum PluginInstance {
 pub static DEVICE_NAMESPACES: LazyLock<RwLock<HashMap<String, String>>> = LazyLock::new(|| RwLock::new(HashMap::new()));
 static INSTANCES: LazyLock<Mutex<HashMap<String, PluginInstance>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
+/// How many liveness requests each webview plugin page has made since it was started.
+/// A hidden page that the system froze (typically across a sleep) stops making them.
+static HEARTBEATS: LazyLock<std::sync::Mutex<HashMap<String, u64>>> = LazyLock::new(|| std::sync::Mutex::new(HashMap::new()));
+
+/// Called by the plugin web server when a plugin page answers a liveness request.
+pub fn record_heartbeat(uuid: &str) {
+	if let Ok(mut heartbeats) = HEARTBEATS.lock() {
+		*heartbeats.entry(uuid.to_owned()).or_insert(0) += 1;
+	}
+}
+
+fn heartbeat_count(uuid: &str) -> u64 {
+	HEARTBEATS.lock().ok().and_then(|heartbeats| heartbeats.get(uuid).copied()).unwrap_or(0)
+}
+
 pub static PORT_BASE: LazyLock<u16> = LazyLock::new(|| {
 	let mut base = 57116;
 	loop {
@@ -233,6 +248,9 @@ pub async fn initialise_plugin(path: path::PathBuf, spawner_tx: mpsc::Sender<Spa
 			info = serde_json::to_string(&info)?
 		))?;
 
+		if let Ok(mut heartbeats) = HEARTBEATS.lock() {
+			heartbeats.remove(&plugin_uuid);
+		}
 		INSTANCES.lock().await.insert(plugin_uuid, PluginInstance::Webview);
 	} else if code_path.to_lowercase().ends_with(".js") || code_path.to_lowercase().ends_with(".mjs") || code_path.to_lowercase().ends_with(".cjs") {
 		// Check for Node.js installation and version in one go.
@@ -422,6 +440,7 @@ pub fn resolve_plugin_entry(entry: &path::Path) -> std::io::Result<Option<path::
 pub fn initialise_plugins() {
 	tokio::spawn(init_websocket_server());
 	tokio::spawn(webserver::init_webserver(config_dir()));
+	tokio::spawn(watch_webview_plugins());
 
 	let plugin_dir = config_dir().join("plugins");
 	let _ = fs::create_dir_all(&plugin_dir);
@@ -519,6 +538,91 @@ pub fn initialise_plugins() {
 			}
 		}
 	});
+}
+
+async fn webview_plugin_uuids() -> Vec<String> {
+	INSTANCES.lock().await.iter().filter(|(_, instance)| matches!(instance, PluginInstance::Webview)).map(|(uuid, _)| uuid.to_owned()).collect()
+}
+
+/// Ask every webview plugin page to make one request to the plugin web server.
+fn send_heartbeats(uuids: &[String]) {
+	let Some(app) = APP_HANDLE.get() else { return };
+	for uuid in uuids {
+		if let Some(window) = app.get_webview_window(&uuid.replace('.', "_")) {
+			let _ = window.eval(format!(r#"fetch("/__opendeck_alive/{uuid}", {{ cache: "no-store", mode: "no-cors" }}).catch(() => {{}});"#));
+		}
+	}
+}
+
+async fn restart_webview_plugin(uuid: &str, reason: &str) {
+	warn!("Webview plugin {uuid} {reason}; restarting it");
+	if let Some(app) = APP_HANDLE.get() {
+		crate::events::frontend::plugins::reload_plugin(app.clone(), uuid.to_owned()).await;
+	}
+}
+
+/// Plugins that run in a hidden web page stop running when the system freezes the page (this happens across a
+/// sleep) or when their WebSocket is lost, and nothing brings them back: their keys then keep their last image.
+/// Restart such a plugin once it stops answering, or once it is no longer registered.
+async fn watch_webview_plugins() {
+	#[derive(Default)]
+	struct Watch {
+		last_count: u64,
+		missed: u32,
+		was_registered: bool,
+		unregistered: u32,
+	}
+	let mut watches: HashMap<String, Watch> = HashMap::new();
+	loop {
+		tokio::time::sleep(std::time::Duration::from_secs(15)).await;
+		let uuids = webview_plugin_uuids().await;
+		watches.retain(|uuid, _| uuids.contains(uuid));
+		let registered = crate::events::registered_plugins().await;
+		for uuid in &uuids {
+			let watch = watches.entry(uuid.to_owned()).or_default();
+			let count = heartbeat_count(uuid);
+			if count > watch.last_count {
+				watch.missed = 0;
+			} else if count > 0 {
+				// It has answered before and no longer does.
+				watch.missed += 1;
+			}
+			watch.last_count = count;
+			if registered.contains(uuid) {
+				watch.was_registered = true;
+				watch.unregistered = 0;
+			} else if watch.was_registered {
+				watch.unregistered += 1;
+			}
+			let reason = if watch.missed >= 3 {
+				Some("stopped responding")
+			} else if watch.unregistered >= 2 {
+				Some("lost its connection")
+			} else {
+				None
+			};
+			if let Some(reason) = reason {
+				watches.remove(uuid);
+				restart_webview_plugin(uuid, reason).await;
+			}
+		}
+		send_heartbeats(&uuids);
+	}
+}
+
+/// After the system wakes up, restart the webview plugins whose page did not survive the sleep.
+pub async fn verify_webview_plugins_after_resume() {
+	tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+	let uuids = webview_plugin_uuids().await;
+	let before: HashMap<String, u64> = uuids.iter().map(|uuid| (uuid.to_owned(), heartbeat_count(uuid))).collect();
+	send_heartbeats(&uuids);
+	tokio::time::sleep(std::time::Duration::from_secs(8)).await;
+	for uuid in &uuids {
+		let count = before[uuid];
+		if count > 0 && heartbeat_count(uuid) == count {
+			restart_webview_plugin(uuid, "did not survive the sleep").await;
+		}
+	}
 }
 
 /// Start the WebSocket server that plugins communicate with.

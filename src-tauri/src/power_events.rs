@@ -29,6 +29,7 @@ pub fn init_power_events() {
 				}
 				PowerState::Resume => {
 					tauri::async_runtime::spawn(crate::mirabox::resume());
+					tauri::async_runtime::spawn(crate::plugins::verify_webview_plugins_after_resume());
 					tauri::async_runtime::spawn(async {
 						crate::elgato::wake_deeply_sleeping_devices().await;
 					});
