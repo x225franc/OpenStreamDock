@@ -319,6 +319,8 @@ async fn main() {
 				.targets([Target::new(TargetKind::LogDir { file_name: None }), Target::new(TargetKind::Stdout)])
 				.level(log::LevelFilter::Info)
 				.level_for("opendeck", log::LevelFilter::Debug)
+				.max_file_size(5_000_000)
+				.rotation_strategy(tauri_plugin_log::RotationStrategy::KeepSome(5))
 				.build(),
 		)
 		.plugin(tauri_plugin_cors_fetch::init())

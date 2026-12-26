@@ -403,3 +403,5 @@ Je coche au fur et à mesure que tu me confirmes un résultat. Ce que j'ai pu v�
 - [ ] Les autres plugins web (Weather, Cosmetic Key, Screensaver) reprennent aussi sans relancer l'application
 - [ ] Journal `OpenStreamDock.log` : la ligne « Webview plugin ... did not survive the sleep; restarting it » apparaît après un réveil où un plugin était figé
 - [ ] Aucun redémarrage inutile en usage normal : pas de ligne « stopped responding » pendant plusieurs heures
+- [ ] Après un réveil, les fenêtres cachées des plugins web existent toujours (Time, Weather, Cosmetic Key, Screensaver) : l'horloge se remet à l'heure, aucune ligne « could not be started again » dans le journal
+- [ ] Le journal garde plusieurs heures d'historique (jusqu'à 5 Mo × 5 fichiers) au lieu de quelques minutes

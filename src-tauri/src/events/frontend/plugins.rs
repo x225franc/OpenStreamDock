@@ -168,7 +168,15 @@ async fn send_will_appear(id: &str) {
 pub async fn reload_plugin(app: AppHandle, id: String) {
 	let _ = deactivate_plugin(&app, &id).await;
 	let tx = (*app.state::<mpsc::Sender<SpawnRequest>>()).clone();
-	let _ = initialise_plugin(config_dir().join("plugins").join(&id), tx).await;
+	for attempt in 1..=3 {
+		match initialise_plugin(config_dir().join("plugins").join(&id), tx.clone()).await {
+			Ok(()) => break,
+			Err(error) => {
+				log::warn!("Failed to start plugin {id} (attempt {attempt} of 3): {error:#}");
+				tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+			}
+		}
+	}
 
 	send_will_appear(&id).await;
 

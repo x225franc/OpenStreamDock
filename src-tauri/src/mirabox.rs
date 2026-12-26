@@ -180,7 +180,7 @@ pub async fn update_image(context: &crate::shared::Context, image: Option<&str>)
 			let data = image.split_once(',').ok_or_else(|| anyhow::anyhow!("image is not a data URL"))?.1;
 			let bytes = base64::engine::general_purpose::STANDARD.decode(data)?;
 			let decoded = image::load_from_memory(&bytes)?;
-			log::debug!("Mirabox: sending a {}x{} image to key {}", decoded.width(), decoded.height(), context.position);
+			log::trace!("Mirabox: sending a {}x{} image to key {}", decoded.width(), decoded.height(), context.position);
 			// The panels take 64x64 (a size test on hardware: 64 and 72 fit, 80 and above overflow, 60 only fills the top-left corner; 64 was judged the best): shrink with Lanczos, then sharpen
 			// a little to counter the blur of such a small screen, and encode at the best JPEG quality.
 			let (width, height) = (IMAGE_FORMAT.size.0 as u32, IMAGE_FORMAT.size.1 as u32);

@@ -395,9 +395,20 @@ pub async fn deactivate_plugin(app: &AppHandle, uuid: &str) -> Result<(), anyhow
 	if let Some(instance) = INSTANCES.lock().await.remove(uuid) {
 		match instance {
 			PluginInstance::Webview => {
-				if let Some(window) = app.get_webview_window(&uuid.replace('.', "_")) {
+				let label = uuid.replace('.', "_");
+				if let Some(window) = app.get_webview_window(&label) {
 					window.close()?;
-					tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+					// Closing is asynchronous and a window with the same label cannot be created while the old one exists:
+					// wait until it is really gone, or the replacement started right after would fail.
+					for attempt in 0..100 {
+						if app.get_webview_window(&label).is_none() {
+							break;
+						}
+						if attempt == 40 {
+							let _ = window.destroy();
+						}
+						tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+					}
 				}
 			}
 			PluginInstance::Node(mut child) | PluginInstance::Wine(mut child) | PluginInstance::Native(mut child) => {
@@ -554,10 +565,21 @@ fn send_heartbeats(uuids: &[String]) {
 	}
 }
 
+/// Webview plugins that were stopped to be restarted and could not be started again yet.
+static PENDING_RESTARTS: LazyLock<std::sync::Mutex<std::collections::HashSet<String>>> = LazyLock::new(|| std::sync::Mutex::new(std::collections::HashSet::new()));
+
 async fn restart_webview_plugin(uuid: &str, reason: &str) {
 	warn!("Webview plugin {uuid} {reason}; restarting it");
-	if let Some(app) = APP_HANDLE.get() {
-		crate::events::frontend::plugins::reload_plugin(app.clone(), uuid.to_owned()).await;
+	let Some(app) = APP_HANDLE.get() else { return };
+	crate::events::frontend::plugins::reload_plugin(app.clone(), uuid.to_owned()).await;
+	let running = webview_plugin_uuids().await.iter().any(|running| running == uuid);
+	if let Ok(mut pending) = PENDING_RESTARTS.lock() {
+		if running {
+			pending.remove(uuid);
+		} else {
+			error!("Webview plugin {uuid} could not be started again; will retry");
+			pending.insert(uuid.to_owned());
+		}
 	}
 }
 
@@ -575,6 +597,10 @@ async fn watch_webview_plugins() {
 	let mut watches: HashMap<String, Watch> = HashMap::new();
 	loop {
 		tokio::time::sleep(std::time::Duration::from_secs(15)).await;
+		let pending: Vec<String> = PENDING_RESTARTS.lock().map(|pending| pending.iter().cloned().collect()).unwrap_or_default();
+		for uuid in pending {
+			restart_webview_plugin(&uuid, "failed to restart earlier").await;
+		}
 		let uuids = webview_plugin_uuids().await;
 		watches.retain(|uuid, _| uuids.contains(uuid));
 		let registered = crate::events::registered_plugins().await;
@@ -612,11 +638,12 @@ async fn watch_webview_plugins() {
 
 /// After the system wakes up, restart the webview plugins whose page did not survive the sleep.
 pub async fn verify_webview_plugins_after_resume() {
-	tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+	// The pages need a moment to wake up: judging them too early would restart healthy ones.
+	tokio::time::sleep(std::time::Duration::from_secs(15)).await;
 	let uuids = webview_plugin_uuids().await;
 	let before: HashMap<String, u64> = uuids.iter().map(|uuid| (uuid.to_owned(), heartbeat_count(uuid))).collect();
 	send_heartbeats(&uuids);
-	tokio::time::sleep(std::time::Duration::from_secs(8)).await;
+	tokio::time::sleep(std::time::Duration::from_secs(10)).await;
 	for uuid in &uuids {
 		let count = before[uuid];
 		if count > 0 && heartbeat_count(uuid) == count {
